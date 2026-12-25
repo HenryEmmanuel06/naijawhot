@@ -1,15 +1,34 @@
 import { GROUPS, SHOP_COST, SPACES } from "./board";
-import { canBuild, JAIL_FINE, MIN_BID } from "./engine";
+import { canBuild, canSell, JAIL_FINE, MIN_BID } from "./engine";
 import type { PolyAction, PolyPlayer, PolyState } from "./types";
 
 const CASH_BUFFER = 120;
 
-/** Who must act next – in an auction it's the bidder, otherwise the turn player. */
-export const polyActor = (s: PolyState): PolyPlayer => (s.phase === "auction" ? s.players[s.auction!.next] : s.players[s.turn]);
+/** Who must act next – a pending trade answer, then the auction bidder, then the turn player. */
+export const polyActor = (s: PolyState): PolyPlayer => {
+  if (s.trade) return s.players.find((p) => p.id === s.trade!.to) ?? s.players[s.turn];
+  if (s.phase === "auction") return s.players[s.auction!.next];
+  return s.players[s.turn];
+};
 
-/** One bot step: bid in auctions, build on complete sets, roll / jail options, buy, end. */
+/** Rough market value of a side of a trade: cash + list price of properties. */
+const sideWorth = (cash: number, spaces: number[]) => cash + spaces.reduce((t, i) => t + (SPACES[i].price ?? 0), 0);
+
+/** One bot step: answer trades, bid in auctions, build/sell/mortgage, roll / jail options, buy, end. */
 export function choosePolyAction(s: PolyState): PolyAction {
   const p = polyActor(s);
+
+  // Answer a trade offer aimed at us: accept only if we come out clearly ahead.
+  if (s.trade) {
+    const mine = sideWorth(s.trade.takeCash, s.trade.take);
+    const theirs = sideWorth(s.trade.giveCash, s.trade.give);
+    // Finishing a colour set is worth a premium.
+    const completes = s.trade.give.some((i) => {
+      const g = SPACES[i].group;
+      return g != null && GROUPS[g].filter((j) => s.owners[j] === p.id).length === GROUPS[g].length - 1;
+    });
+    return { type: "tradeAnswer", accept: theirs > mine * (completes ? 0.85 : 1.15) };
+  }
 
   if (s.phase === "auction") {
     const a = s.auction!;
@@ -22,15 +41,17 @@ export function choosePolyAction(s: PolyState): PolyAction {
     return next <= cap && p.cash - next >= CASH_BUFFER ? { type: "bid", amount: next } : { type: "fold" };
   }
 
-  // Build a shop when we hold a colour set and can comfortably afford it.
   if (s.phase === "roll" || s.phase === "done" || s.phase === "buy") {
+    // Build a building when we hold a colour set and can comfortably afford it.
     const buildable = SPACES.map((sp, i) => ({ sp, i }))
       .filter(({ i }) => canBuild(s, p.id, i))
       .sort((a, b) => s.shops[a.i] - s.shops[b.i] || (SHOP_COST[a.sp.group!] ?? 0) - (SHOP_COST[b.sp.group!] ?? 0));
     const best = buildable[0];
     if (best && p.cash - (SHOP_COST[best.sp.group!] ?? 0) >= CASH_BUFFER * 2) return { type: "build", space: best.i };
-    // In trouble? Mortgage the most expensive unmortgaged property with no shops in its set.
+    // In trouble? Sell buildings, then mortgage.
     if (s.phase !== "roll" && p.cash < CASH_BUFFER / 2) {
+      const sellable = SPACES.findIndex((_, i) => canSell(s, p.id, i));
+      if (sellable >= 0) return { type: "sell", space: sellable };
       const i = SPACES.findIndex(
         (sp, j) => sp.kind === "property" && s.owners[j] === p.id && !s.mortgaged[j] && !GROUPS[sp.group ?? "brown"].some((g) => s.shops[g] > 0),
       );

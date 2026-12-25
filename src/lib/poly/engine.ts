@@ -35,6 +35,7 @@ export function newPolyGame(players: PolyPlayerInfo[], theme: TableTheme = "wood
     dice: null,
     pendingBuy: null,
     auction: null,
+    trade: null,
     doubles: 0,
     card: null,
     surpriseDeck: shuffle(SURPRISE.map((_, i) => i)),
@@ -80,6 +81,10 @@ export const canBuild = (s: { owners: (string | null)[]; shops: number[]; mortga
   return s.shops[spaceIndex] === Math.min(...group.map((i) => s.shops[i]));
 };
 
+/** Can this player sell a building back to the bank? Buildings come off evenly too – sell the most-built in the set first. */
+export const canSell = (s: { owners: (string | null)[]; shops: number[] }, playerId: string, spaceIndex: number) =>
+  s.owners[spaceIndex] === playerId && s.shops[spaceIndex] > 0 && s.shops[spaceIndex] === Math.max(...groupOf(spaceIndex).map((i) => s.shops[i]));
+
 /** Cash + property (half price when mortgaged) + shops – decides the lap-limit winner. */
 export const worthOf = (s: PolyState, id: string) =>
   (s.players.find((p) => p.id === id)?.cash ?? 0) +
@@ -121,6 +126,7 @@ function bankrupt(s: PolyState, p: PolyPlayer, creditorId?: string) {
   p.out = true;
   p.inJail = false;
   p.cash = 0;
+  if (s.trade && (s.trade.from === p.id || s.trade.to === p.id)) s.trade = null;
   s.owners = s.owners.map((o, i) => {
     if (o !== p.id) return o;
     if (creditorId) return creditorId;
@@ -270,6 +276,37 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
   if (s.phase === "over") throw new PolyError("The game is over");
   s.card = null;
 
+  // Trade answers/cancels can come from either party, regardless of whose turn it is.
+  if (s.trade && (action.type === "tradeAnswer" || action.type === "tradeCancel")) {
+    const t = s.trade;
+    const from = s.players.find((p) => p.id === t.from)!;
+    const to = s.players.find((p) => p.id === t.to)!;
+    if (action.type === "tradeCancel") {
+      if (playerId !== t.from) throw new PolyError("That's not your offer");
+      s.trade = null;
+      log(s, `${from.name} cancelled the trade`);
+    } else {
+      if (playerId !== t.to) throw new PolyError("That's not your offer");
+      if (action.accept) {
+        // Revalidate – things may have changed since the offer was made.
+        if (t.give.some((i) => s.owners[i] !== t.from) || t.take.some((i) => s.owners[i] !== t.to)) throw new PolyError("The offer is no longer valid");
+        if (from.cash < t.giveCash || to.cash < t.takeCash) throw new PolyError("Someone can't afford this trade anymore");
+        for (const i of t.give) s.owners[i] = t.to;
+        for (const i of t.take) s.owners[i] = t.from;
+        from.cash += t.takeCash - t.giveCash;
+        to.cash += t.giveCash - t.takeCash;
+        s.trade = null;
+        log(s, `Trade! ${from.name} and ${to.name} swapped${t.giveCash ? ` + ₦${t.giveCash}` : ""}${t.takeCash ? ` + ₦${t.takeCash}` : ""}`);
+      } else {
+        s.trade = null;
+        log(s, `${to.name} declined the trade`);
+      }
+    }
+    s.seq++;
+    return s;
+  }
+  if (action.type === "tradeAnswer" || action.type === "tradeCancel") throw new PolyError("No trade is pending");
+
   if (s.phase === "auction") {
     const a = s.auction!;
     const bidder = s.players[a.next];
@@ -388,6 +425,31 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
     case "bid":
     case "fold":
       throw new PolyError("No auction is running");
+    case "offer": {
+      if (s.trade) throw new PolyError("A trade is already pending");
+      const to = s.players.find((x) => x.id === action.to);
+      if (!to || to.out || to.id === p.id) throw new PolyError("Pick another player");
+      const giveCash = Math.max(0, Math.floor(Number(action.giveCash) || 0));
+      const takeCash = Math.max(0, Math.floor(Number(action.takeCash) || 0));
+      const give = [...new Set(action.give ?? [])];
+      const take = [...new Set(action.take ?? [])];
+      if (!give.length && !take.length && !giveCash && !takeCash) throw new PolyError("There's nothing in this offer");
+      if (give.some((i) => s.owners[i] !== p.id) || take.some((i) => s.owners[i] !== to.id)) throw new PolyError("Someone doesn't own one of those properties");
+      if (give.concat(take).some((i) => s.shops[i] > 0)) throw new PolyError("Sell the buildings on those properties first");
+      if (giveCash > p.cash || takeCash > to.cash) throw new PolyError("Someone can't afford that");
+      s.trade = { from: p.id, to: to.id, giveCash, give, takeCash, take };
+      log(s, `${p.name} offered ${to.name} a trade`);
+      break;
+    }
+    case "sell": {
+      const i = action.space;
+      if (i == null || !canSell(s, p.id, i)) throw new PolyError("You can't sell a building there");
+      const back = Math.floor((SHOP_COST[SPACES[i].group ?? "brown"] ?? 0) / 2);
+      s.shops[i]--;
+      p.cash += back;
+      log(s, `${p.name} sold a building on ${SPACES[i].name} for ₦${back}`);
+      break;
+    }
     case "build": {
       const i = action.space;
       if (i == null || !canBuild(s, p.id, i)) throw new PolyError("You can't build there");
@@ -447,6 +509,7 @@ export function forfeitPoly(state: PolyState, playerId: string): PolyState {
     return o === p.id ? null : o;
   });
   log(s, `${p.name} left the game`);
+  if (s.trade && (s.trade.from === p.id || s.trade.to === p.id)) s.trade = null;
   if (s.auction) {
     s.auction.passed.push(p.id);
     advanceBidder(s); // may close it
@@ -471,6 +534,7 @@ export function toPolyView(s: PolyState, you: string): PolyView {
     dice: s.dice,
     pendingBuy: s.pendingBuy,
     auction: s.auction ? { ...s.auction, nextId: s.players[s.auction.next]?.id ?? "" } : null,
+    trade: s.trade,
     card: s.card,
     log: s.log.slice(-8),
     eliminated: s.players.filter((p) => p.out).map((p) => p.id),

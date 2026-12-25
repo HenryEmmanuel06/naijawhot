@@ -338,7 +338,11 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
           busy={busy}
           error={error}
           onAction={(action: PolyAction) => {
-            const ok = room.poly!.turnPlayerId === room.you || room.poly!.auction?.nextId === room.you;
+            const ok =
+              room.poly!.turnPlayerId === room.you ||
+              room.poly!.auction?.nextId === room.you ||
+              room.poly!.trade?.to === room.you ||
+              room.poly!.trade?.from === room.you;
             if (inFlight.current > 0 || !ok) return;
             void send("action", { action });
           }}

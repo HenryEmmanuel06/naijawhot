@@ -77,9 +77,9 @@ export const SHOP_COST: Record<Group, number> = {
   green: 120,
   blue: 150,
 };
-export const MAX_SHOPS = 3;
-/** Rent multiplier for 0–3 shops; 0 shops on a full set doubles the base rent instead. */
-export const SHOP_RENT = [1, 4, 10, 20];
+export const MAX_SHOPS = 4; // the 4th building is a hotel
+/** Rent multiplier for 0–4 buildings; 0 buildings on a full set doubles the base rent instead. */
+export const SHOP_RENT = [1, 4, 10, 18, 30];
 
 export interface CardEffect {
   text: string;

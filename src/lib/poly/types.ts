@@ -29,9 +29,13 @@ export type PolyAction =
   | { type: "skip" } // decline to buy -> the property goes to auction
   | { type: "bid"; amount: number }
   | { type: "fold" } // drop out of the auction
-  | { type: "build"; space: number } // build a shop on a completed colour set
+  | { type: "build"; space: number } // build a shop/hotel on a completed colour set
+  | { type: "sell"; space: number } // sell a building back to the bank for half price
   | { type: "mortgage"; space: number }
   | { type: "unmortgage"; space: number }
+  | { type: "offer"; to: string; giveCash: number; give: number[]; takeCash: number; take: number[] }
+  | { type: "tradeAnswer"; accept: boolean }
+  | { type: "tradeCancel" }
   | { type: "end" };
 
 export interface DrawnCard {
@@ -47,6 +51,18 @@ export interface Auction {
   passed: string[];
   /** Index into `players` – who must bid or fold next. */
   next: number;
+}
+
+/** A trade offer waiting for `to` to accept or decline. */
+export interface Trade {
+  from: string;
+  to: string;
+  /** Cash and properties `from` hands over. */
+  giveCash: number;
+  give: number[];
+  /** Cash and properties `to` hands over. */
+  takeCash: number;
+  take: number[];
 }
 
 export interface PolyState {
@@ -65,6 +81,7 @@ export interface PolyState {
   /** Space index awaiting a buy/skip decision. */
   pendingBuy: number | null;
   auction: Auction | null;
+  trade: Trade | null;
   /** Consecutive doubles this turn – the third sends you to Kirikiri. */
   doubles: number;
   card: DrawnCard | null;
@@ -88,6 +105,7 @@ export interface PolyView {
   dice: [number, number] | null;
   pendingBuy: number | null;
   auction: (Auction & { nextId: string }) | null;
+  trade: Trade | null;
   card: DrawnCard | null;
   log: string[];
   /** Players who are bankrupt/left – kept for parity with the other games. */

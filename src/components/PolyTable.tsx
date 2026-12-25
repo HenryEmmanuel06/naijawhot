@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { GROUP_HEX, SHOP_COST, SPACES, type Space } from "@/lib/poly/board";
-import { canBuild, JAIL_FINE, LAST_STOP, MIN_BID } from "@/lib/poly/engine";
+import { canBuild, canSell, JAIL_FINE, LAST_STOP, MIN_BID } from "@/lib/poly/engine";
 import type { PolyAction, PolyView } from "@/lib/poly/types";
 import { installAudioUnlock, say, sfx, useSoundEnabled } from "@/lib/sound";
 import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
@@ -175,6 +175,12 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [mode, setMode] = useState<"build" | "manage" | null>(null);
   const [bid, setBid] = useState("");
+  const [tradeOpen, setTradeOpen] = useState(false);
+  const [tradeTo, setTradeTo] = useState("");
+  const [giveCash, setGiveCash] = useState("");
+  const [takeCash, setTakeCash] = useState("");
+  const [giveSet, setGiveSet] = useState<Set<number>>(new Set());
+  const [takeSet, setTakeSet] = useState<Set<number>>(new Set());
 
   const me = view.players.find((p) => p.id === view.you);
   const auction = view.auction;
@@ -187,7 +193,10 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const offlineNow = Object.entries(offline).filter(([id, s]) => !view.eliminated.includes(id) && s >= 15);
   const turnName = view.turnPlayerId ? nameOf(view.turnPlayerId) : "";
   const buildable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => canBuild(view, view.you, i) && (me?.cash ?? 0) >= SHOP_COST[SPACES[i].group ?? "brown"]) : []);
-  const manageable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => view.owners[i] === view.you) : []);
+  const manageable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => view.owners[i] === view.you && (view.shops[i] > 0 ? canSell(view, view.you, i) : true)) : []);
+  const trade = view.trade;
+  const tradeForMe = trade?.to === view.you;
+  const myOffer = trade?.from === view.you;
   const laps = Math.max(0, ...view.players.filter((p) => !p.out).map((p) => p.laps));
 
   const status = view.winnerId
@@ -214,7 +223,10 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const clickSpace = (i: number) => {
     if (!myTurn || busy || !mode) return;
     if (mode === "build" && buildable.has(i)) act({ type: "build", space: i });
-    if (mode === "manage" && manageable.has(i)) act({ type: view.mortgaged[i] ? "unmortgage" : "mortgage", space: i });
+    if (mode === "manage" && manageable.has(i)) {
+      if (view.shops[i] > 0) act({ type: "sell", space: i });
+      else act({ type: view.mortgaged[i] ? "unmortgage" : "mortgage", space: i });
+    }
   };
 
   const placeBid = (amount: number) => {
@@ -313,7 +325,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 key={i}
                 onClick={() => tappable && clickSpace(i)}
                 role={tappable ? "button" : undefined}
-                className={`relative overflow-hidden border border-[#7fa583] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
+                className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
                 style={{ gridRow: cellOf(i).row + 1, gridColumn: cellOf(i).col + 1 }}
                 title={view.mortgaged[i] ? `${SPACES[i].name} (mortgaged)` : SPACES[i].name}
               >
@@ -324,9 +336,13 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   >
                     {(view.shops[i] ?? 0) > 0 && (
                       <span className={`absolute flex gap-px ${side === "l" || side === "r" ? "flex-col inset-y-0 justify-center left-1/2 -translate-x-1/2" : "inset-x-0 justify-center top-1/2 -translate-y-1/2"}`}>
-                        {Array.from({ length: view.shops[i] }, (_, n) => (
-                          <span key={n} className="bg-[#0d7a3f] border border-white rounded-[1px]" style={{ width: "calc(var(--cell) * 0.13)", height: "calc(var(--cell) * 0.13)" }} />
-                        ))}
+                        {view.shops[i] >= 4 ? (
+                          <span className="bg-[#d92b21] border border-white rounded-[1px]" style={{ width: "calc(var(--cell) * 0.13)", height: "calc(var(--cell) * 0.16)" }} />
+                        ) : (
+                          Array.from({ length: view.shops[i] }, (_, n) => (
+                            <span key={n} className="bg-[#0d7a3f] border border-white rounded-[1px]" style={{ width: "calc(var(--cell) * 0.13)", height: "calc(var(--cell) * 0.13)" }} />
+                          ))
+                        )}
                       </span>
                     )}
                   </span>
@@ -364,6 +380,19 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 }}
               >
                 NAIJA&nbsp;POLY
+              </span>
+              {/* Decorative card decks like the real board's centre squares */}
+              <span
+                className="absolute rounded-lg border-2 border-dashed border-[#2f7fc1]/60 bg-[#e8f2fb] flex items-center justify-center"
+                style={{ width: "calc(var(--board) * 0.11)", height: "calc(var(--board) * 0.11)", top: "14%", left: "14%", transform: "rotate(28deg)" }}
+              >
+                <span className="font-black text-[#2f7fc1]" style={{ fontSize: "calc(var(--board) * 0.05)" }}>★</span>
+              </span>
+              <span
+                className="absolute rounded-lg border-2 border-dashed border-[#f7922c]/70 bg-[#fdeeda] flex items-center justify-center"
+                style={{ width: "calc(var(--board) * 0.11)", height: "calc(var(--board) * 0.11)", bottom: "22%", right: "14%", transform: "rotate(-30deg)" }}
+              >
+                <span className="font-black text-[#f7922c]" style={{ fontSize: "calc(var(--board) * 0.05)" }}>?</span>
               </span>
             </div>
             <div className="relative flex flex-col items-center gap-1.5">
@@ -490,12 +519,25 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           )}
           {myTurn && manageable.size > 0 && (
             <button onClick={() => setMode((m) => (m === "manage" ? null : "manage"))} className={`px-5 py-3 rounded-2xl font-bold ${mode === "manage" ? "bg-stone-500 text-white" : "bg-stone-200 text-stone-800"}`}>
-              {mode === "manage" ? "Done" : "Mortgage"}
+              {mode === "manage" ? "Done" : "Sell / Mortgage"}
             </button>
+          )}
+          {myTurn && !trade && view.players.some((p) => p.id !== view.you && !p.out) && (
+            <button onClick={() => { setTradeTo(view.players.find((p) => p.id !== view.you && !p.out)!.id); setGiveSet(new Set()); setTakeSet(new Set()); setGiveCash(""); setTakeCash(""); setTradeOpen(true); }} className="px-5 py-3 rounded-2xl bg-indigo-500 text-white font-bold">
+              Trade
+            </button>
+          )}
+          {myOffer && (
+            <span className="px-4 py-2 rounded-full bg-indigo-100 text-indigo-900 font-semibold text-sm self-center">
+              Waiting for {nameOf(trade!.to)}…{" "}
+              <button onClick={() => act({ type: "tradeCancel" })} disabled={busy} className="underline font-bold">
+                cancel
+              </button>
+            </span>
           )}
           {mode && myTurn && (
             <p className="w-full text-center text-xs text-amber-100 text-outline">
-              {mode === "build" ? "Tap a highlighted property to build a shop" : "Tap one of your properties to mortgage / unmortgage it"}
+              {mode === "build" ? "Tap a highlighted property to build a shop or hotel" : "Tap one of your properties – sells a building if it has any, otherwise mortgages / unmortgages"}
             </p>
           )}
           {!myTurn && <p className="text-sm text-amber-100 text-outline self-center">{watching ? "You are watching this game" : `Waiting for ${turnName}…`}</p>}
@@ -504,6 +546,111 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
       {watching && !view.winnerId && view.phase !== "auction" && <p className="text-sm text-amber-100 text-outline">You are watching this game</p>}
 
       {extras}
+
+      {tradeOpen && (
+        <Modal>
+          <h2 className="text-2xl font-bold mb-3">Offer a trade</h2>
+          <div className="flex gap-1.5 mb-3 justify-center">
+            {view.players
+              .filter((p) => p.id !== view.you && !p.out)
+              .map((p) => (
+                <button key={p.id} onClick={() => { setTradeTo(p.id); setTakeSet(new Set()); }} className={`px-3 py-1.5 rounded-full font-semibold text-sm ${tradeTo === p.id ? "bg-indigo-500 text-white" : "bg-stone-200"}`}>
+                  {p.name}
+                </button>
+              ))}
+          </div>
+          {(() => {
+            const partner = view.players.find((p) => p.id === tradeTo);
+            const myProps = SPACES.map((sp, i) => ({ sp, i })).filter(({ i }) => view.owners[i] === view.you && view.shops[i] === 0);
+            const theirProps = SPACES.map((sp, i) => ({ sp, i })).filter(({ i }) => view.owners[i] === tradeTo && view.shops[i] === 0);
+            const toggle = (set: Set<number>, i: number, fn: (s: Set<number>) => void) => {
+              const n = new Set(set);
+              if (n.has(i)) n.delete(i);
+              else n.add(i);
+              fn(n);
+            };
+            const chips = (list: { sp: Space; i: number }[], sel: Set<number>, on: boolean, fn: (s: Set<number>) => void) => (
+              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                {list.length === 0 && <span className="text-xs text-stone-400">none</span>}
+                {list.map(({ sp, i }) => (
+                  <button
+                    key={i}
+                    onClick={() => toggle(sel, i, fn)}
+                    className={`px-2 py-1 rounded-lg text-xs font-semibold border-2 ${sel.has(i) ? "border-emerald-600 bg-emerald-100" : "border-stone-300 bg-white"}`}
+                  >
+                    {sp.group && <span className="inline-block w-2.5 h-2.5 rounded-sm mr-1 align-middle" style={{ background: GROUP_HEX[sp.group] }} />}
+                    {sp.name}
+                  </button>
+                ))}
+              </div>
+            );
+            const send = () => {
+              act({ type: "offer", to: tradeTo, giveCash: Math.floor(Number(giveCash) || 0), give: [...giveSet], takeCash: Math.floor(Number(takeCash) || 0), take: [...takeSet] });
+              setTradeOpen(false);
+            };
+            return (
+              <>
+                <p className="font-bold text-sm">You give:</p>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-sm w-8">Cash</span>
+                  <input value={giveCash} onChange={(e) => setGiveCash(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="0" className="w-24 px-2 py-1.5 rounded-lg border-2 border-stone-300 text-center font-bold" inputMode="numeric" />
+                  <span className="text-xs text-stone-500">of ₦{me?.cash ?? 0}</span>
+                </div>
+                {chips(myProps, giveSet, true, setGiveSet)}
+                <p className="font-bold text-sm mt-3">{partner?.name ?? "They"} give:</p>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-sm w-8">Cash</span>
+                  <input value={takeCash} onChange={(e) => setTakeCash(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="0" className="w-24 px-2 py-1.5 rounded-lg border-2 border-stone-300 text-center font-bold" inputMode="numeric" />
+                  <span className="text-xs text-stone-500">of ₦{partner?.cash ?? 0}</span>
+                </div>
+                {chips(theirProps, takeSet, false, setTakeSet)}
+                <div className="flex gap-3 justify-center mt-4">
+                  <button onClick={() => setTradeOpen(false)} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
+                    Cancel
+                  </button>
+                  <button
+                    onClick={send}
+                    disabled={busy || (!giveSet.size && !takeSet.size && !Number(giveCash) && !Number(takeCash))}
+                    className="px-5 py-2 rounded-xl bg-indigo-500 text-white font-semibold disabled:opacity-40"
+                  >
+                    Send offer
+                  </button>
+                </div>
+              </>
+            );
+          })()}
+        </Modal>
+      )}
+
+      {tradeForMe && trade && (
+        <Modal>
+          <h2 className="text-2xl font-bold mb-2">{nameOf(trade.from)} offers a trade</h2>
+          <div className="text-sm flex flex-col gap-2 mb-4">
+            <p>
+              <b>You get:</b>{" "}
+              {[
+                ...(trade.giveCash ? [`₦${trade.giveCash}`] : []),
+                ...trade.give.map((i) => SPACES[i].name),
+              ].join(" + ") || "nothing"}
+            </p>
+            <p>
+              <b>You give:</b>{" "}
+              {[
+                ...(trade.takeCash ? [`₦${trade.takeCash}`] : []),
+                ...trade.take.map((i) => SPACES[i].name),
+              ].join(" + ") || "nothing"}
+            </p>
+          </div>
+          <div className="flex gap-3 justify-center">
+            <BusyButton onClick={() => void act({ type: "tradeAnswer", accept: false })} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
+              Decline
+            </BusyButton>
+            <BusyButton onClick={() => void act({ type: "tradeAnswer", accept: true })} className="px-5 py-2 rounded-xl bg-emerald-500 text-white font-semibold">
+              Accept
+            </BusyButton>
+          </div>
+        </Modal>
+      )}
 
       {confirmLeave && (
         <Modal>

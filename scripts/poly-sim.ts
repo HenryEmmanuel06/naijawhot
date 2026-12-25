@@ -61,6 +61,15 @@ for (let i = 0; i < 12 && s.players[0].inJail; i++) {
 }
 console.log("jail resolved:", !s.players[0].inJail);
 
+// Trade: a offers a property for ₦100, b accepts
+s = newPolyGame([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
+s.owners[1] = "a";
+const bCash = s.players[1].cash;
+s = applyPolyAction(s, "a", { type: "offer", to: "b", giveCash: 0, give: [1], takeCash: 100, take: [] });
+console.log("offer pending:", s.trade?.to === "b");
+s = applyPolyAction(s, "b", { type: "tradeAnswer", accept: true });
+console.log("trade swapped:", s.owners[1] === "b", "cash moved:", s.players[1].cash === bCash - 100);
+
 console.log(`\n${winners}/${GAMES} games finished, avg ${Math.round(turns / Math.max(1, winners))} actions, avg ${(busts / Math.max(1, winners)).toFixed(1)} bankruptcies, ${auctions} auction steps`);
 
 export {};
