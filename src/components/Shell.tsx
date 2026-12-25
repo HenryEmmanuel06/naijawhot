@@ -60,6 +60,36 @@ export function Logo() {
   );
 }
 
+const LOGO_TILES: [string, number][] = [
+  ["W", 4],
+  ["O", 1],
+  ["R", 1],
+  ["D", 2],
+  ["S", 1],
+];
+
+export function WordsLogo() {
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="flex gap-1.5">
+        {LOGO_TILES.map(([l, v], i) => (
+          <span
+            key={l}
+            style={{ transform: `rotate(${(i - 2) * 5}deg) translateY(${Math.abs(i - 2) * 3}px)` }}
+            className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-gradient-to-b from-[#fcf0cf] to-[#e6c98a] border border-[#b8934f] shadow-[0_3px_0_#9c7a3c] flex items-center justify-center text-3xl font-bold text-stone-900"
+          >
+            {l}
+            <span className="absolute bottom-0.5 right-1 text-[10px] font-semibold">{v}</span>
+          </span>
+        ))}
+      </div>
+      <h1 className="text-5xl sm:text-6xl font-bold text-white text-outline tracking-tight">
+        Naija <span className="text-gold">Words</span>
+      </h1>
+    </div>
+  );
+}
+
 export function Screen({ children, back }: { children: React.ReactNode; back?: boolean }) {
   return (
     <main className="wood-table min-h-dvh w-full flex flex-col items-center justify-center p-4 gap-8 relative">

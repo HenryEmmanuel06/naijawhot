@@ -2,13 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { Credentials } from "@/lib/rooms";
+import type { Credentials, GameKind } from "@/lib/rooms";
 import { api, saveCreds, usePlayerName } from "@/lib/storage";
 import type { TableTheme, Variant } from "@/lib/whot/types";
 import ResumeBanner from "./ResumeBanner";
 import { btn, Choice, NameInput, Panel, ThemeChoice, VariantChoice } from "./Shell";
 
-export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: string }) {
+export default function MultiplayerMenu({ initialCode = "", kind = "whot" }: { initialCode?: string; kind?: GameKind }) {
   const router = useRouter();
   const [name, setName] = usePlayerName();
   const [tab, setTab] = useState<"create" | "join">(initialCode ? "join" : "create");
@@ -75,9 +75,9 @@ export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: st
               { value: 4, label: "4 Players" },
             ]}
           />
-          <VariantChoice value={variant} onChange={setVariant} tournament={players > 2} />
+          {kind === "whot" && <VariantChoice value={variant} onChange={setVariant} tournament={players > 2} />}
           <ThemeChoice value={theme} onChange={setTheme} />
-          <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant, theme })} className={btn.primary}>
+          <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant, theme, kind })} className={btn.primary}>
             {busy ? "Creating…" : "Create & get code"}
           </button>
         </>

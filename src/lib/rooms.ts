@@ -4,6 +4,11 @@ import { supabaseAdmin } from "./supabase/server";
 import { applyAction, forfeit, newGame, nextRound, toView } from "./whot/engine";
 import type { GameAction, GameState, GameView, TableTheme, Variant } from "./whot/types";
 import { TABLE_THEMES } from "./whot/types";
+import { applyWordsAction, forfeitWords, newWordsGame, toWordsView } from "./words/engine";
+import { serverIsWord } from "./words/serverDict";
+import type { WordsAction, WordsState, WordsView } from "./words/types";
+
+export type GameKind = "whot" | "words";
 
 const TABLE = "whot_rooms";
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -19,8 +24,9 @@ interface RoomPlayer {
   gone?: boolean;
 }
 
-/** Before the game starts, `state` only holds the room settings ({ variant, theme }). */
-type StoredState = GameState | { variant: Variant; theme?: TableTheme };
+/** Before the game starts, `state` only holds the room settings ({ variant, theme, kind }). */
+type RoomSettings = { variant: Variant; theme?: TableTheme; kind?: GameKind };
+type StoredState = GameState | WordsState | RoomSettings;
 
 interface RoomRow {
   code: string;
@@ -36,6 +42,7 @@ interface RoomRow {
 
 export interface RoomView {
   code: string;
+  kind: GameKind;
   mode: RoomRow["mode"];
   status: RoomRow["status"];
   variant: Variant;
@@ -45,6 +52,7 @@ export interface RoomView {
   players: { id: string; name: string; seen?: number; gone?: boolean }[];
   you: string;
   game: GameView | null;
+  words: WordsView | null;
 }
 
 export interface Credentials {
@@ -74,9 +82,14 @@ export async function handle<T>(fn: () => Promise<T>) {
 const cleanName = (name: unknown) => String(name ?? "").trim().slice(0, 16) || "Player";
 const cleanVariant = (v: unknown): Variant => (v === "highest" ? "highest" : "check");
 const cleanTheme = (v: unknown): TableTheme => (typeof v === "string" && v in TABLE_THEMES ? (v as TableTheme) : "wood");
-const gameOf = (row: RoomRow): GameState | null => (row.state && "players" in row.state ? row.state : null);
-const variantOf = (row: RoomRow) => cleanVariant(row.state?.variant);
-const themeOf = (row: RoomRow): TableTheme => (row.state && "players" in row.state ? row.state.theme : cleanTheme(row.state?.theme));
+const cleanKind = (v: unknown): GameKind => (v === "words" ? "words" : "whot");
+const isStarted = (s: StoredState | null): s is GameState | WordsState => !!s && "players" in s;
+const wordsOf = (row: RoomRow): WordsState | null =>
+  isStarted(row.state) && "kind" in row.state && row.state.kind === "words" ? row.state : null;
+const gameOf = (row: RoomRow): GameState | null => (isStarted(row.state) && !wordsOf(row) ? (row.state as GameState) : null);
+const kindOf = (row: RoomRow): GameKind => cleanKind(row.state && "kind" in row.state ? row.state.kind : undefined);
+const variantOf = (row: RoomRow) => cleanVariant(row.state && "variant" in row.state ? row.state.variant : undefined);
+const themeOf = (row: RoomRow): TableTheme => (isStarted(row.state) ? row.state.theme : cleanTheme(row.state?.theme));
 
 function genCode() {
   return Array.from(randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
@@ -113,20 +126,19 @@ function auth(row: RoomRow, playerId: string, token: string) {
 }
 
 function startPatch(row: RoomRow): Partial<RoomRow> {
-  const state = newGame(
-    row.players.filter((p) => !p.gone).map(({ id, name }) => ({ id, name })),
-    variantOf(row),
-    themeOf(row),
-  );
+  const players = row.players.filter((p) => !p.gone).map(({ id, name }) => ({ id, name }));
+  const state = kindOf(row) === "words" ? newWordsGame(players, themeOf(row)) : newGame(players, variantOf(row), themeOf(row));
   // Keep seq increasing across rematches so clients can drop stale updates.
-  state.seq = (gameOf(row)?.seq ?? 0) + 1;
+  state.seq = (gameOf(row)?.seq ?? wordsOf(row)?.seq ?? 0) + 1;
   return { status: "playing", state };
 }
 
 function viewOf(row: RoomRow, playerId: string): RoomView {
   const game = gameOf(row);
+  const words = wordsOf(row);
   return {
     code: row.code,
+    kind: kindOf(row),
     mode: row.mode,
     status: row.status,
     variant: variantOf(row),
@@ -136,6 +148,7 @@ function viewOf(row: RoomRow, playerId: string): RoomView {
     you: playerId,
     theme: themeOf(row),
     game: game && game.players.some((p) => p.id === playerId) ? toView(game, playerId) : null,
+    words: words && words.players.some((p) => p.id === playerId) ? toWordsView(words, playerId) : null,
   };
 }
 
@@ -145,6 +158,7 @@ export async function createRoom(
   name: unknown,
   variant: unknown = "check",
   theme: unknown = "wood",
+  kind: unknown = "whot",
 ): Promise<Credentials> {
   if (![2, 3, 4].includes(maxPlayers)) throw new HttpError(400, "Players must be 2, 3 or 4");
   const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID(), seen: Date.now() };
@@ -158,7 +172,7 @@ export async function createRoom(
         max_players: maxPlayers,
         host_id: player.id,
         players: [player],
-        state: { variant: cleanVariant(variant), theme: cleanTheme(theme) },
+        state: { variant: cleanVariant(variant), theme: cleanTheme(theme), kind: cleanKind(kind) },
       });
     if (!error) return { code, playerId: player.id, token: player.token };
     if (error.code !== "23505") throw new HttpError(500, error.message);
@@ -182,26 +196,28 @@ export async function joinRoom(code: string, name: unknown): Promise<Credentials
   return { code: row.code, playerId: player.id, token: player.token };
 }
 
-export async function quickplay(name: unknown): Promise<Credentials> {
+export async function quickplay(name: unknown, kind: unknown = "whot"): Promise<Credentials> {
+  const want = cleanKind(kind);
   // Only join rooms whose owner sent a heartbeat recently – abandoned rooms go stale fast.
   const since = new Date(Date.now() - 90 * 1000).toISOString();
   const { data, error } = await supabaseAdmin()
     .from(TABLE)
-    .select("code")
+    .select("code, state")
     .eq("mode", "quick")
     .eq("status", "waiting")
     .gte("updated_at", since)
     .order("created_at", { ascending: true })
-    .limit(5);
+    .limit(20);
   if (error) throw new HttpError(500, error.message);
-  for (const { code } of data ?? []) {
+  for (const row of (data ?? []) as Pick<RoomRow, "code" | "state">[]) {
+    if (kindOf(row as RoomRow) !== want) continue;
     try {
-      return await joinRoom(code, name);
+      return await joinRoom(row.code, name);
     } catch {
       /* room filled up, went stale or started — try the next one */
     }
   }
-  return createRoom("quick", 2, name);
+  return createRoom("quick", 2, name, "check", "wood", want);
 }
 
 /** Heartbeat: keeps a waiting room matchable and marks the player as connected during play. */
@@ -239,7 +255,7 @@ export async function setRoomSettings(code: string, playerId: string, token: str
     auth(r, playerId, token);
     if (r.host_id !== playerId) throw new HttpError(403, "Only the host can change settings");
     if (r.status !== "waiting") throw new HttpError(409, "The game has already started");
-    return { state: { variant: cleanVariant(variant), theme: cleanTheme(theme) } };
+    return { state: { variant: cleanVariant(variant), theme: cleanTheme(theme), kind: kindOf(r) } };
   });
 }
 
@@ -254,12 +270,18 @@ export async function startRoom(code: string, playerId: string, token: string) {
   return viewOf(row, playerId);
 }
 
-export async function act(code: string, playerId: string, token: string, action: GameAction) {
+export async function act(code: string, playerId: string, token: string, action: GameAction | WordsAction) {
   const row = await mutate(code, (r) => {
     auth(r, playerId, token);
+    const words = wordsOf(r);
+    if (words) {
+      if (r.status !== "playing") throw new HttpError(409, "Game is not in progress");
+      const state = applyWordsAction(words, playerId, action as WordsAction, serverIsWord);
+      return { state, status: state.over ? "finished" : "playing" };
+    }
     const game = gameOf(r);
     if (r.status !== "playing" || !game) throw new HttpError(409, "Game is not in progress");
-    const state = applyAction(game, playerId, action);
+    const state = applyAction(game, playerId, action as GameAction);
     return { state, status: state.winnerId ? "finished" : "playing" };
   });
   return viewOf(row, playerId);
@@ -277,7 +299,8 @@ export async function advanceRound(code: string, playerId: string, token: string
 
 function leavePatch(r: RoomRow, playerId: string): Partial<RoomRow> {
   const game = gameOf(r);
-  const inGame = r.status === "playing" && !!game?.players.some((p) => p.id === playerId);
+  const words = wordsOf(r);
+  const inGame = r.status === "playing" && !!(game ?? words)?.players.some((p) => p.id === playerId);
   const wasGone = r.players.find((p) => p.id === playerId)?.gone;
   // In-game leavers stay marked `gone` so they can come back as spectators;
   // pressing quit again (or leaving a lobby) removes them fully.
@@ -287,6 +310,10 @@ function leavePatch(r: RoomRow, playerId: string): Partial<RoomRow> {
       : r.players.filter((p) => p.id !== playerId);
   const active = players.filter((p) => !p.gone);
   const host_id = r.host_id === playerId ? (active[0]?.id ?? r.host_id) : r.host_id;
+  if (inGame && words) {
+    const state = forfeitWords(words, playerId);
+    return { players, host_id, state, status: state.over || !active.length ? "finished" : "playing" };
+  }
   if (inGame && game) {
     const state = forfeit(game, playerId);
     return { players, host_id, state, status: state.winnerId || !active.length ? "finished" : "playing" };

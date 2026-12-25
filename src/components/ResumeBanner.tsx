@@ -17,7 +17,7 @@ export default function ResumeBanner() {
     if (!a) return;
     api<RoomView>(`/api/rooms/${a.code}?pid=${a.playerId}&token=${a.token}`)
       .then((v) => {
-        if (v.status === "playing" && v.game) setResume(v);
+        if (v.status === "playing" && (v.game || v.words)) setResume(v);
         else clearCreds(a.code);
       })
       .catch((e) => {
@@ -47,7 +47,9 @@ export default function ResumeBanner() {
     <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-3 flex flex-col gap-2">
       <p className="font-bold text-emerald-800 text-center">You have a match in progress!</p>
       <p className="text-sm text-stone-600 text-center">
-        {resume.game!.players.length} players · Round {resume.game!.round} · code {resume.code}
+        {resume.words
+          ? `Naija Words · ${resume.words.players.length} players · code ${resume.code}`
+          : `Naija Whot · ${resume.game!.players.length} players · Round ${resume.game!.round} · code ${resume.code}`}
       </p>
       <div className="grid grid-cols-2 gap-2">
         <button onClick={() => router.push(`/room/${resume.code}`)} className="py-2.5 rounded-xl bg-emerald-500 text-white font-bold">

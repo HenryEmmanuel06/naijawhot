@@ -13,6 +13,9 @@ Next.js 16 (App Router, Turbopack, React Compiler, Cache Components) + Tailwind 
 - `src/app/api/rooms/...`, `src/app/api/quickplay` – room API (create / join / start / action / leave / view).
 - `src/components/RoomClient.tsx` – lobby + online game. Moves are applied optimistically, the action API returns the new view directly, and the public part of the move (`src/lib/whot/sync.ts`) is broadcast over Supabase Realtime so other players update without a refetch. Polls every 2.5s as a fallback; `seq` (monotonic per room) drops stale responses.
 - `supabase/schema.sql` – `whot_rooms` table (RLS on, no policies: only the server reads/writes it so hands stay hidden).
+- **Naija Words** (crossword word game; the trademarked name of the original must not be used): `src/lib/words/` – engine (`engine.ts`: board premiums, 100-tile bag, validation/scoring, end-game), bot (`bot.ts`: typed-array trie + Appel–Jacobson move generator), client dictionary loader, `serverDict.ts`. Pages under `/words`. Rooms share `whot_rooms`; the game kind is stored as `state.kind = "words"` (absent = Whot), and `RoomView.words` holds the view.
+- `public/words.txt` – ENABLE word list (public domain) + missing official two-letter words (QI, ZA, …). The server reads it via `fs`; `outputFileTracingIncludes` in `next.config.ts` ships it with the API functions on Vercel.
+- Headless screenshots: Chrome/Edge enforce a ~500px minimum window width, so test phone layouts inside a 390px iframe.
 
 ## Env (`.env.local`)
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`

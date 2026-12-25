@@ -9,9 +9,12 @@ import { roomChannel, supabaseBrowser } from "@/lib/supabase/client";
 import { api, clearCreds, useCreds } from "@/lib/storage";
 import { mergePublic, optimisticView, publicUpdate, type PublicUpdate } from "@/lib/whot/sync";
 import { TABLE_THEMES, VARIANT_LABELS, type GameAction, type TableTheme, type Variant } from "@/lib/whot/types";
+import { useDictionary } from "@/lib/words/dictionary";
+import type { WordsAction } from "@/lib/words/types";
 import GameTable, { Modal } from "./GameTable";
 import MultiplayerMenu from "./MultiplayerMenu";
-import { btn, Logo, Panel, Screen, ThemeChoice, VariantChoice } from "./Shell";
+import { btn, Logo, Panel, Screen, ThemeChoice, VariantChoice, WordsLogo } from "./Shell";
+import WordsTable from "./WordsTable";
 
 const POLL_MS = 2500;
 const noop = () => () => {};
@@ -55,11 +58,13 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
   const chatKey = useRef(0);
   const [selfOffline, setSelfOffline] = useState(false);
   const fails = useRef(0);
+  const dict = useDictionary(room?.kind === "words");
 
   /** Every view update goes through here so stale responses (older seq) never overwrite newer state. */
   const apply = useCallback((view: RoomView) => {
-    const cur = roomRef.current?.game;
-    if (cur && view.game && view.game.seq < cur.seq) return;
+    const cur = roomRef.current?.game ?? roomRef.current?.words;
+    const next = view.game ?? view.words;
+    if (cur && next && next.seq < cur.seq) return;
     roomRef.current = view;
     setRoom(view);
   }, []);
@@ -177,8 +182,8 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         if (s >= 15) map[p.id] = s;
       }
       setOffline(map);
-      const game = r.game;
-      if (game && !game.winnerId) {
+      const game = r.game ?? r.words;
+      if (game && !game.winnerId && !r.words?.over) {
         for (const [id, s] of Object.entries(map)) {
           if (s < 70 || game.eliminated.includes(id)) continue;
           if (!game.players.some((p) => p.id === id)) continue;
@@ -234,27 +239,12 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     );
   }
 
-  if (room.game) {
+  if (room.game || room.words) {
     const isHost = room.hostId === room.you;
-    const act = (action: GameAction) => {
-      if (inFlight.current > 0 || room.game!.turnPlayerId !== room.you) return;
-      send("action", { action }, { ...room, game: optimisticView(room.game!, action) });
-    };
-    return (
-      <GameTable
-        view={room.game}
-        busy={busy}
-        onPlay={(cardId, requestShape) => act({ type: "play", cardId, requestShape })}
-        onDraw={() => act({ type: "draw" })}
-        onNextRound={() => send("next", { round: room.game!.round })}
-        onLeave={() => leave()}
-        onChat={() => setChatOpen(true)}
-        offline={offline}
-        selfOffline={selfOffline}
-        extras={
-          <>
-            {chat && <ChatToast key={chat.key} msg={chat} />}
-            {chatOpen && (
+    const chatUi = (
+      <>
+        {chat && <ChatToast key={chat.key} msg={chat} />}
+        {chatOpen && (
               <Modal>
                 <h2 className="text-2xl font-bold mb-4">Quick chat</h2>
                 <form
@@ -298,23 +288,62 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
                   Close
                 </button>
               </Modal>
-            )}
-          </>
-        }
-        gameOverActions={
-          <>
-            {isHost && room.players.filter((p) => !p.gone).length >= 2 ? (
-              <button disabled={busy} onClick={() => send("start")} className={`${btn.primary} w-auto! px-6`}>
-                Play again
-              </button>
-            ) : room.players.filter((p) => !p.gone).length >= 2 ? (
-              <p className="w-full text-sm text-stone-600">Waiting for the host to start a rematch…</p>
-            ) : null}
-            <button onClick={() => leave()} className={`${btn.ghost} w-auto! px-6`}>
-              Leave
-            </button>
-          </>
-        }
+        )}
+      </>
+    );
+    const gameOverActions = (
+      <>
+        {isHost && room.players.filter((p) => !p.gone).length >= 2 ? (
+          <button disabled={busy} onClick={() => send("start")} className={`${btn.primary} w-auto! px-6`}>
+            Play again
+          </button>
+        ) : room.players.filter((p) => !p.gone).length >= 2 ? (
+          <p className="w-full text-sm text-stone-600">Waiting for the host to start a rematch…</p>
+        ) : null}
+        <button onClick={() => leave()} className={`${btn.ghost} w-auto! px-6`}>
+          Leave
+        </button>
+      </>
+    );
+
+    if (room.words) {
+      return (
+        <WordsTable
+          view={room.words}
+          dict={dict}
+          busy={busy}
+          error={error}
+          onAction={(action: WordsAction) => {
+            if (inFlight.current > 0 || room.words!.turnPlayerId !== room.you) return;
+            void send("action", { action });
+          }}
+          onLeave={() => leave()}
+          onChat={() => setChatOpen(true)}
+          offline={offline}
+          selfOffline={selfOffline}
+          extras={chatUi}
+          gameOverActions={gameOverActions}
+        />
+      );
+    }
+
+    const act = (action: GameAction) => {
+      if (inFlight.current > 0 || room.game!.turnPlayerId !== room.you) return;
+      send("action", { action }, { ...room, game: optimisticView(room.game!, action) });
+    };
+    return (
+      <GameTable
+        view={room.game!}
+        busy={busy}
+        onPlay={(cardId, requestShape) => act({ type: "play", cardId, requestShape })}
+        onDraw={() => act({ type: "draw" })}
+        onNextRound={() => send("next", { round: room.game!.round })}
+        onLeave={() => leave()}
+        onChat={() => setChatOpen(true)}
+        offline={offline}
+        selfOffline={selfOffline}
+        extras={chatUi}
+        gameOverActions={gameOverActions}
       />
     );
   }
@@ -372,6 +401,7 @@ function Lobby({
   const [seconds, setSeconds] = useState(0);
   const isHost = room.hostId === room.you;
   const quick = room.mode === "quick";
+  const words = room.kind === "words";
 
   useEffect(() => {
     const t = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -380,7 +410,7 @@ function Lobby({
 
   const copy = async () => {
     const url = `${window.location.origin}/room/${room.code}`;
-    const text = `Join my Naija Whot game! Code: ${room.code}\n${url}`;
+    const text = `Join my ${words ? "Naija Words" : "Naija Whot"} game! Code: ${room.code}\n${url}`;
     try {
       if (navigator.share) await navigator.share({ text });
       else await navigator.clipboard.writeText(text);
@@ -393,7 +423,7 @@ function Lobby({
 
   return (
     <Screen>
-      <Logo />
+      {words ? <WordsLogo /> : <Logo />}
       <Panel>
         {quick ? (
           <>
@@ -403,7 +433,7 @@ function Lobby({
             </div>
             <p className="text-center text-stone-600">Waiting {seconds}s</p>
             {seconds >= 20 && (
-              <button onClick={() => onLeave("/computer")} className={btn.primary}>
+              <button onClick={() => onLeave(words ? "/words/computer" : "/computer")} className={btn.primary}>
                 Play vs Computer instead
               </button>
             )}
@@ -437,12 +467,14 @@ function Lobby({
             </div>
             {isHost ? (
               <div className="flex flex-col gap-3 bg-white/60 rounded-2xl p-3">
-                <VariantChoice value={room.variant} onChange={(v) => onSettings(v, room.theme)} tournament={room.maxPlayers > 2} />
+                {!words && (
+                  <VariantChoice value={room.variant} onChange={(v) => onSettings(v, room.theme)} tournament={room.maxPlayers > 2} />
+                )}
                 <ThemeChoice value={room.theme} onChange={(t) => onSettings(room.variant, t)} />
               </div>
             ) : (
               <p className="text-center text-sm font-semibold text-maroon">
-                Mode: {VARIANT_LABELS[room.variant]} · Table: {TABLE_THEMES[room.theme]}
+                {words ? "Naija Words" : `Mode: ${VARIANT_LABELS[room.variant]}`} · Table: {TABLE_THEMES[room.theme]}
               </p>
             )}
             <p className="text-center text-sm text-stone-600">

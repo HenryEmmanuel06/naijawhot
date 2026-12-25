@@ -24,7 +24,7 @@ function StatusBadge({ status }: { status: SeatStatus }) {
   );
 }
 
-function WifiOff() {
+export function WifiOff() {
   return (
     <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
       <path d="M5 9a11 11 0 0 1 4.5-2.2M19 9a11 11 0 0 0-3.5-1.9M8.5 12.5a6.5 6.5 0 0 1 4.5-1.7M12 16h.01M3 3l18 18" />
