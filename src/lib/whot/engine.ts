@@ -219,9 +219,16 @@ export function applyAction(state: GameState, playerId: string, action: GameActi
       break;
     case 2:
     case 5: {
-      s.pending = { number: card.number, amount: (s.pending?.amount ?? 0) + (card.number === 2 ? 2 : 3) };
+      if (s.pending) {
+        // Defending cancels the pick completely – nothing is passed on.
+        s.pending = null;
+        advance(s);
+        s.message = `${name} defended with ${label}! ${currentPlayer(s).name}'s turn`;
+        break;
+      }
+      s.pending = { number: card.number, amount: card.number === 2 ? 2 : 3 };
       advance(s);
-      s.message = `${name} played ${label} – ${currentPlayer(s).name} must pick ${s.pending.amount}`;
+      s.message = `${name} played ${label} – ${currentPlayer(s).name} must pick ${s.pending.amount} or defend`;
       break;
     }
     case 8: {

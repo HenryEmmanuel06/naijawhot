@@ -8,10 +8,10 @@ import { api, saveCreds, usePlayerName } from "@/lib/storage";
 import { btn, NameInput, Panel } from "./Shell";
 
 const RULES = [
-  ["1", "Hold On – play again"],
-  ["2", "Pick Two – next player picks 2 (defend with a 2)"],
-  ["5", "Pick Three – next player picks 3 (defend with a 5)"],
-  ["8", "Suspension – next player misses a turn"],
+  ["1", "Hold On – you continue playing (go market if you can't)"],
+  ["2", "Pick Two – next player picks 2, or defends with a 2 to cancel it"],
+  ["5", "Pick Three – next player picks 3, or defends with a 5 to cancel it"],
+  ["8", "Suspension – the next player's turn is skipped"],
   ["14", "General Market – everyone else picks 1"],
   ["20", "Whot – play on anything and request a shape"],
 ];
