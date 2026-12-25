@@ -1,4 +1,4 @@
-import { act, advanceRound, handle, HttpError, joinRoom, leaveRoom, startRoom } from "@/lib/rooms";
+import { act, advanceRound, handle, HttpError, joinRoom, leaveRoom, pingRoom, startRoom } from "@/lib/rooms";
 
 export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/[op]">) {
   const { code, op } = await ctx.params;
@@ -15,6 +15,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/[o
         return advanceRound(code, body.playerId, body.token, Number(body.round));
       case "leave":
         await leaveRoom(code, body.playerId, body.token);
+        return { ok: true };
+      case "ping":
+        await pingRoom(code, body.playerId, body.token);
         return { ok: true };
       default:
         throw new HttpError(404, "Unknown operation");

@@ -25,6 +25,7 @@ interface RoomRow {
   players: RoomPlayer[];
   state: StoredState | null;
   version: number;
+  updated_at?: string;
 }
 
 export interface RoomView {
@@ -157,6 +158,8 @@ export async function joinRoom(code: string, name: unknown): Promise<Credentials
   const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID() };
   const row = await mutate(code, (r) => {
     if (r.status !== "waiting") throw new HttpError(409, "This game has already started");
+    if (r.mode === "quick" && Date.now() - new Date(r.updated_at ?? 0).getTime() > 90 * 1000)
+      throw new HttpError(409, "This room is stale");
     if (r.players.length >= r.max_players) throw new HttpError(409, "This room is full");
     let n = player.name;
     for (let i = 2; r.players.some((p) => p.name === n); i++) n = `${player.name} ${i}`;
@@ -168,13 +171,14 @@ export async function joinRoom(code: string, name: unknown): Promise<Credentials
 }
 
 export async function quickplay(name: unknown): Promise<Credentials> {
-  const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  // Only join rooms whose owner sent a heartbeat recently – abandoned rooms go stale fast.
+  const since = new Date(Date.now() - 90 * 1000).toISOString();
   const { data, error } = await supabaseAdmin()
     .from(TABLE)
     .select("code")
     .eq("mode", "quick")
     .eq("status", "waiting")
-    .gte("created_at", since)
+    .gte("updated_at", since)
     .order("created_at", { ascending: true })
     .limit(5);
   if (error) throw new HttpError(500, error.message);
@@ -182,10 +186,18 @@ export async function quickplay(name: unknown): Promise<Credentials> {
     try {
       return await joinRoom(code, name);
     } catch {
-      /* room filled up or started — try the next one */
+      /* room filled up, went stale or started — try the next one */
     }
   }
   return createRoom("quick", 2, name);
+}
+
+/** Keeps a waiting quick-play room matchable while its owner is actually on the screen. */
+export async function pingRoom(code: string, playerId: string, token: string) {
+  const row = await getRow(code);
+  auth(row, playerId, token);
+  if (row.status !== "waiting") return;
+  await supabaseAdmin().from(TABLE).update({ updated_at: new Date().toISOString() }).eq("code", row.code);
 }
 
 export async function startRoom(code: string, playerId: string, token: string) {

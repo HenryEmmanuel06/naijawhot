@@ -3,7 +3,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { use, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import type { RoomView } from "@/lib/rooms";
 import { roomChannel, supabaseBrowser } from "@/lib/supabase/client";
 import { api, clearCreds, useCreds } from "@/lib/storage";
@@ -233,7 +233,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     );
   }
 
-  return <Lobby room={room} busy={busy} error={error} onStart={() => send("start")} onLeave={leave} />;
+  return <Lobby room={room} busy={busy} error={error} onStart={() => send("start")} onLeave={leave} onPing={() => send("ping")} />;
 }
 
 function ChatToast({ msg }: { msg: ChatMsg }) {
@@ -264,12 +264,14 @@ function Lobby({
   error,
   onStart,
   onLeave,
+  onPing,
 }: {
   room: RoomView;
   busy: boolean;
   error: string;
   onStart: () => void;
   onLeave: (to?: string) => void;
+  onPing: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -280,6 +282,17 @@ function Lobby({
     const t = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, []);
+
+  // Heartbeat: keeps a quick-play room matchable only while the owner is really waiting.
+  const ping = useEffectEvent(() => {
+    if (quick) onPing();
+  });
+  useEffect(() => {
+    if (!quick) return;
+    ping();
+    const t = setInterval(ping, 30_000);
+    return () => clearInterval(t);
+  }, [quick]);
 
   const copy = async () => {
     const url = `${window.location.origin}/room/${room.code}`;
