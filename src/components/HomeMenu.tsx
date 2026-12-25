@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Credentials } from "@/lib/rooms";
 import { api, saveCreds, usePlayerName } from "@/lib/storage";
+import ResumeBanner from "./ResumeBanner";
 import { btn, NameInput, Panel } from "./Shell";
 
 const RULES = [
@@ -51,6 +52,7 @@ export default function HomeMenu() {
 
   return (
     <Panel>
+      <ResumeBanner />
       <NameInput value={name} onChange={setName} />
       <button onClick={quickPlay} disabled={busy} className={btn.gold}>
         {busy ? "Finding a match…" : "Quick Play"}

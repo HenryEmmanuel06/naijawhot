@@ -15,6 +15,8 @@ interface RoomPlayer {
   token: string;
   /** Last heartbeat epoch ms – used to detect players who closed or lost connection. */
   seen?: number;
+  /** Left or was kicked mid-game – kept so they can return as a spectator. */
+  gone?: boolean;
 }
 
 /** Before the game starts, `state` only holds the room settings ({ variant, theme }). */
@@ -40,7 +42,7 @@ export interface RoomView {
   maxPlayers: number;
   theme: TableTheme;
   hostId: string;
-  players: { id: string; name: string; seen?: number }[];
+  players: { id: string; name: string; seen?: number; gone?: boolean }[];
   you: string;
   game: GameView | null;
 }
@@ -112,7 +114,7 @@ function auth(row: RoomRow, playerId: string, token: string) {
 
 function startPatch(row: RoomRow): Partial<RoomRow> {
   const state = newGame(
-    row.players.map(({ id, name }) => ({ id, name })),
+    row.players.filter((p) => !p.gone).map(({ id, name }) => ({ id, name })),
     variantOf(row),
     themeOf(row),
   );
@@ -130,7 +132,7 @@ function viewOf(row: RoomRow, playerId: string): RoomView {
     variant: variantOf(row),
     maxPlayers: row.max_players,
     hostId: row.host_id,
-    players: row.players.map(({ id, name, seen }) => ({ id, name, seen })),
+    players: row.players.map(({ id, name, seen, gone }) => ({ id, name, seen, gone })),
     you: playerId,
     theme: themeOf(row),
     game: game && game.players.some((p) => p.id === playerId) ? toView(game, playerId) : null,
@@ -246,7 +248,7 @@ export async function startRoom(code: string, playerId: string, token: string) {
     auth(r, playerId, token);
     if (r.host_id !== playerId) throw new HttpError(403, "Only the host can start the game");
     if (r.status === "playing") throw new HttpError(409, "Game already in progress");
-    if (r.players.length < 2) throw new HttpError(400, "Need at least 2 players");
+    if (r.players.filter((p) => !p.gone).length < 2) throw new HttpError(400, "Need at least 2 players");
     return startPatch(r);
   });
   return viewOf(row, playerId);
@@ -274,14 +276,22 @@ export async function advanceRound(code: string, playerId: string, token: string
 }
 
 function leavePatch(r: RoomRow, playerId: string): Partial<RoomRow> {
-  const players = r.players.filter((p) => p.id !== playerId);
-  const host_id = r.host_id === playerId && players.length ? players[0].id : r.host_id;
   const game = gameOf(r);
-  if (r.status === "playing" && game) {
+  const inGame = r.status === "playing" && !!game?.players.some((p) => p.id === playerId);
+  const wasGone = r.players.find((p) => p.id === playerId)?.gone;
+  // In-game leavers stay marked `gone` so they can come back as spectators;
+  // pressing quit again (or leaving a lobby) removes them fully.
+  const players =
+    inGame && !wasGone
+      ? r.players.map((p) => (p.id === playerId ? { ...p, gone: true } : p))
+      : r.players.filter((p) => p.id !== playerId);
+  const active = players.filter((p) => !p.gone);
+  const host_id = r.host_id === playerId ? (active[0]?.id ?? r.host_id) : r.host_id;
+  if (inGame && game) {
     const state = forfeit(game, playerId);
-    return { players, host_id, state, status: state.winnerId || !players.length ? "finished" : "playing" };
+    return { players, host_id, state, status: state.winnerId || !active.length ? "finished" : "playing" };
   }
-  return { players, host_id, status: players.length ? r.status : "finished" };
+  return { players, host_id, status: active.length ? r.status : "finished" };
 }
 
 export async function leaveRoom(code: string, playerId: string, token: string) {

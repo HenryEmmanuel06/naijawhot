@@ -53,6 +53,8 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
   const [chatOpen, setChatOpen] = useState(false);
   const [chatText, setChatText] = useState("");
   const chatKey = useRef(0);
+  const [selfOffline, setSelfOffline] = useState(false);
+  const fails = useRef(0);
 
   /** Every view update goes through here so stale responses (older seq) never overwrite newer state. */
   const apply = useCallback((view: RoomView) => {
@@ -66,11 +68,15 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     if (!playerId || !token) return;
     try {
       const view = await api<RoomView>(`/api/rooms/${code}?pid=${playerId}&token=${token}`);
+      fails.current = 0;
+      setSelfOffline(false);
       if (inFlight.current === 0) {
         apply(view);
         setError("");
       }
     } catch (e) {
+      fails.current++;
+      if (fails.current >= 2 || !navigator.onLine) setSelfOffline(true);
       setError((e as Error).message);
     }
   }, [code, playerId, token, apply]);
@@ -116,11 +122,17 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
       })
       .subscribe();
     channelRef.current = channel;
+    const onOffline = () => setSelfOffline(true);
+    const onOnline = () => refresh();
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
     return () => {
       clearTimeout(first);
       clearInterval(poll);
       channelRef.current = null;
       supabaseBrowser().removeChannel(channel);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
     };
   }, [code, playerId, refresh, onRemoteUpdate]);
 
@@ -160,7 +172,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
       const now = Date.now();
       const map: Record<string, number> = {};
       for (const p of r.players) {
-        if (p.id === r.you || !p.seen) continue;
+        if (p.id === r.you || !p.seen || p.gone) continue;
         const s = Math.floor((now - p.seen) / 1000);
         if (s >= 15) map[p.id] = s;
       }
@@ -238,6 +250,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         onLeave={() => leave()}
         onChat={() => setChatOpen(true)}
         offline={offline}
+        selfOffline={selfOffline}
         extras={
           <>
             {chat && <ChatToast key={chat.key} msg={chat} />}
@@ -290,11 +303,11 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         }
         gameOverActions={
           <>
-            {isHost && room.players.length >= 2 ? (
+            {isHost && room.players.filter((p) => !p.gone).length >= 2 ? (
               <button disabled={busy} onClick={() => send("start")} className={`${btn.primary} w-auto! px-6`}>
                 Play again
               </button>
-            ) : room.players.length >= 2 ? (
+            ) : room.players.filter((p) => !p.gone).length >= 2 ? (
               <p className="w-full text-sm text-stone-600">Waiting for the host to start a rematch…</p>
             ) : null}
             <button onClick={() => leave()} className={`${btn.ghost} w-auto! px-6`}>

@@ -108,9 +108,23 @@ interface Props {
   gameOverActions?: React.ReactNode;
   /** playerId -> seconds since their last heartbeat */
   offline?: Record<string, number>;
+  /** This device lost connection to the server */
+  selfOffline?: boolean;
 }
 
-export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, onChat, busy, extras, gameOverActions, offline = {} }: Props) {
+export default function GameTable({
+  view,
+  onPlay,
+  onDraw,
+  onLeave,
+  onNextRound,
+  onChat,
+  busy,
+  extras,
+  gameOverActions,
+  offline = {},
+  selfOffline,
+}: Props) {
   const [whotCard, setWhotCard] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [soundOn, toggleSound] = useSoundEnabled();
@@ -252,6 +266,11 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
               {view.message}
               {view.requestedShape && !view.roundOver && ` · Needs ${view.requestedShape}`}
             </p>
+            {selfOffline && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-700/80 text-white text-xs font-semibold border border-red-400 animate-pulse">
+                <WifiOff /> No connection – reconnecting…
+              </span>
+            )}
           </div>
         </div>
 
