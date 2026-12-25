@@ -46,6 +46,12 @@ export function soundEvents(prev: GameView, view: GameView): { effects: Effect[]
   if (view.top.id !== prev.top.id) {
     effects.push("card");
     const n = view.top.number;
+    // A "continue" play: the actor also played the previous card because it kept their turn
+    // (Hold On, General Market, or Suspension when only two players are active).
+    const active = (prev.youStatus === "playing" ? 1 : 0) + prev.opponents.filter((o) => o.status === "playing").length;
+    const continued =
+      !!prev.turnPlayerId && (prev.top.number === 1 || prev.top.number === 14 || (prev.top.number === 8 && active === 2));
+    if (continued) lines.push("Continue!");
     if (prev.pending && n === prev.pending.number) lines.push("Defended!");
     else if (n === 20) lines.push(view.requestedShape ? `I need ${view.requestedShape}!` : "Whot!");
     else if (CALLOUTS[n]) lines.push(CALLOUTS[n]);
