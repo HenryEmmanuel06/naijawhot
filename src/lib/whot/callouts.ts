@@ -51,10 +51,10 @@ export function soundEvents(prev: GameView, view: GameView): { effects: Effect[]
     const active = (prev.youStatus === "playing" ? 1 : 0) + prev.opponents.filter((o) => o.status === "playing").length;
     const continued =
       !!prev.turnPlayerId && (prev.top.number === 1 || prev.top.number === 14 || (prev.top.number === 8 && active === 2));
-    if (continued) lines.push("Continue!");
     if (prev.pending && n === prev.pending.number) lines.push("Defended!");
     else if (n === 20) lines.push(view.requestedShape ? `I need ${view.requestedShape}!` : "Whot!");
     else if (CALLOUTS[n]) lines.push(CALLOUTS[n]);
+    else if (continued) lines.push("Continue!");
     if (lines.length) effects.push("special");
   } else if (view.marketCount < prev.marketCount) {
     effects.push("draw");
