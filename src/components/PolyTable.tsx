@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GROUP_HEX, SHOP_COST, SPACES, type Space } from "@/lib/poly/board";
-import { canBuild, canSell, JAIL_FINE, LAST_STOP, MIN_BID } from "@/lib/poly/engine";
+import { GROUP_HEX, GROUPS, SHOP_COST, SHOP_RENT, SPACES, type Space } from "@/lib/poly/board";
+import { canBuild, canSell, JAIL_FINE, LAST_STOP, MIN_BID, ownsGroup, rentOf } from "@/lib/poly/engine";
 import type { PolyAction, PolyView } from "@/lib/poly/types";
 import { installAudioUnlock, say, sfx, useSoundEnabled } from "@/lib/sound";
 import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
@@ -261,6 +261,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [mode, setMode] = useState<"build" | "manage" | null>(null);
   const [bid, setBid] = useState("");
   const [tradeOpen, setTradeOpen] = useState(false);
+  const [inspect, setInspect] = useState<number | null>(null);
   const [tradeTo, setTradeTo] = useState("");
   const [giveCash, setGiveCash] = useState("");
   const [takeCash, setTakeCash] = useState("");
@@ -408,9 +409,12 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             return (
               <div
                 key={i}
-                onClick={() => tappable && clickSpace(i)}
-                role={tappable ? "button" : undefined}
-                className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
+                onClick={() => {
+                  if (mode) clickSpace(i);
+                  else if (SPACES[i].kind === "property") setInspect(i);
+                }}
+                role={tappable || SPACES[i].kind === "property" ? "button" : undefined}
+                className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${SPACES[i].kind === "property" ? "cursor-pointer" : ""} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
                 style={{ gridRow: cellOf(i).row + 1, gridColumn: cellOf(i).col + 1 }}
                 title={view.mortgaged[i] ? `${SPACES[i].name} (mortgaged)` : SPACES[i].name}
               >
@@ -525,6 +529,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             </p>
           ))}
         </div>
+        <p className="text-center text-[10px] text-amber-100/60 mt-1">Tap any property to open its title deed</p>
       </div>
 
       {error && <p className="text-xs font-semibold text-red-200 text-outline px-3">{error}</p>}
@@ -654,6 +659,100 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
       {watching && !view.winnerId && view.phase !== "auction" && <p className="text-sm text-amber-100 text-outline">You are watching this game</p>}
 
       {extras}
+
+      {inspect != null && SPACES[inspect].kind === "property" && (
+        <Modal>
+          {(() => {
+            const sp = SPACES[inspect];
+            const oid = view.owners[inspect];
+            const mine = oid === view.you;
+            const setOwned = ownsGroup(view, inspect, oid ?? "");
+            const group = sp.group ? GROUPS[sp.group] : [];
+            const groupShops = group.reduce((t, i) => t + view.shops[i], 0);
+            const shopCost = SHOP_COST[sp.group ?? "brown"];
+            const mort = view.mortgaged[inspect];
+            const unmortgageCost = Math.ceil(((sp.price ?? 0) / 2) * 1.1);
+            const rows: [string, number][] = [
+              ["Rent", sp.rent ?? 0],
+              ["Full colour set", (sp.rent ?? 0) * 2],
+              ["1 shop", (sp.rent ?? 0) * SHOP_RENT[1]],
+              ["2 shops", (sp.rent ?? 0) * SHOP_RENT[2]],
+              ["3 shops", (sp.rent ?? 0) * SHOP_RENT[3]],
+              ["Hotel", (sp.rent ?? 0) * SHOP_RENT[4]],
+            ];
+            return (
+              <div className="w-72">
+                <div className="rounded-t-xl -m-4 mb-3 p-3 text-center" style={{ background: GROUP_HEX[sp.group ?? "brown"] }}>
+                  <p className="text-[10px] font-bold tracking-[0.2em] text-white/80">TITLE DEED</p>
+                  <h2 className="text-2xl font-black text-white uppercase">{sp.name}</h2>
+                </div>
+                <table className="w-full text-sm">
+                  <tbody>
+                    {rows.map(([label, amt], n) => (
+                      <tr key={label} className={`border-b border-stone-200 ${n >= 2 && view.shops[inspect] === n - 1 ? "bg-emerald-50 font-semibold" : ""} ${n === 1 && setOwned && view.shops[inspect] === 0 ? "bg-emerald-50 font-semibold" : ""}`}>
+                        <td className="py-1.5">
+                          {label}
+                          {n >= 2 && <span className="ml-1 inline-block w-2.5 h-2.5 rounded-sm align-middle" style={{ background: n === 5 ? "#d92b21" : "#0d7a3f" }} />}
+                        </td>
+                        <td className="py-1.5 text-right font-bold">₦{amt}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="flex justify-between text-xs text-stone-500 mt-2">
+                  <span>Price ₦{sp.price}</span>
+                  <span>Building ₦{shopCost}</span>
+                  <span>Mortgage ₦{Math.floor((sp.price ?? 0) / 2)}</span>
+                </div>
+                <p className="text-xs mt-2 text-stone-600">
+                  {oid ? (
+                    <>
+                      Owned by <b>{nameOf(oid)}</b>
+                      {view.shops[inspect] >= 4 ? " · hotel" : view.shops[inspect] > 0 ? ` · ${view.shops[inspect]} shop${view.shops[inspect] > 1 ? "s" : ""}` : ""}
+                      {mort ? " · MORTGAGED" : ""} · rent now ₦{rentOf(view, inspect)}
+                    </>
+                  ) : (
+                    <>For sale · ₦{sp.price}</>
+                  )}
+                </p>
+                {mine && myTurn && (
+                  <div className="flex flex-wrap gap-2 mt-3 justify-center">
+                    <button
+                      onClick={() => void act({ type: "build", space: inspect })}
+                      disabled={busy || !canBuild(view, view.you, inspect) || (me?.cash ?? 0) < shopCost}
+                      className="px-3 py-2 rounded-xl bg-emerald-500 text-white text-sm font-bold disabled:opacity-40"
+                    >
+                      {view.shops[inspect] >= 3 ? "Hotel" : "Shop"} ₦{shopCost}
+                    </button>
+                    {view.shops[inspect] > 0 && (
+                      <button
+                        onClick={() => void act({ type: "sell", space: inspect })}
+                        disabled={busy || !canSell(view, view.you, inspect)}
+                        className="px-3 py-2 rounded-xl bg-amber-500 text-white text-sm font-bold disabled:opacity-40"
+                        title="Sell back to the bank for half price"
+                      >
+                        Sell ₦{Math.floor(shopCost / 2)}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => void act({ type: mort ? "unmortgage" : "mortgage", space: inspect })}
+                      disabled={busy || (mort ? (me?.cash ?? 0) < unmortgageCost : groupShops > 0)}
+                      title={!mort && groupShops > 0 ? "Sell the buildings on this colour set first" : ""}
+                      className="px-3 py-2 rounded-xl bg-stone-500 text-white text-sm font-bold disabled:opacity-40"
+                    >
+                      {mort ? `Unmortgage ₦${unmortgageCost}` : `Mortgage ₦${Math.floor((sp.price ?? 0) / 2)}`}
+                    </button>
+                  </div>
+                )}
+                {mine && myTurn && !mort && groupShops > 0 && <p className="text-[11px] text-stone-500 mt-1 text-center">Sell all buildings on this colour set before mortgaging</p>}
+                <button onClick={() => setInspect(null)} className="mt-3 w-full py-2 rounded-xl bg-stone-200 font-semibold text-sm">
+                  Close
+                </button>
+              </div>
+            );
+          })()}
+        </Modal>
+      )}
 
       {tradeOpen && (
         <Modal>
