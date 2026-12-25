@@ -18,6 +18,24 @@
   --font-sans: var(--font-fredoka);
   --animate-pop: pop 0.25s ease-out;
   --animate-glow: glow 1.4s ease-in-out infinite;
+  --animate-dice-tumble: dice-tumble 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
+
+  @keyframes dice-tumble {
+    0% {
+      transform: translateY(-16px) rotate(-50deg) scale(0.6);
+      opacity: 0;
+    }
+    55% {
+      transform: translateY(3px) rotate(20deg) scale(1.08);
+      opacity: 1;
+    }
+    80% {
+      transform: translateY(-2px) rotate(-8deg) scale(1);
+    }
+    100% {
+      transform: translateY(0) rotate(0deg) scale(1);
+    }
+  }
 
   @keyframes pop {
     from {

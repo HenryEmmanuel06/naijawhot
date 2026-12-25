@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GROUP_HEX, GROUPS, RAILROAD_RENT, SHOP_COST, SHOP_RENT, SPACES, UTILITY_MULT, type Space } from "@/lib/poly/board";
+import { BOARD_SIZE, GROUP_HEX, GROUPS, JAIL, RAILROAD_RENT, SHOP_COST, SHOP_RENT, SPACES, UTILITY_MULT, type Space } from "@/lib/poly/board";
 import { canBuild, canSell, JAIL_FINE, LAST_STOP, MIN_BID, ownsGroup, PURCHASABLE as IS_BUYABLE_IDX, rentOf } from "@/lib/poly/engine";
 import type { PolyAction, PolyView } from "@/lib/poly/types";
 import { installAudioUnlock, say, sfx, useSoundEnabled } from "@/lib/sound";
@@ -44,6 +44,18 @@ const PIPS: Record<number, [number, number][]> = {
     [70, 76],
   ],
 };
+
+/** A little house (or red hotel) sitting on a property's colour band. */
+function HouseSvg({ hotel = false, size }: { hotel?: boolean; size: string }) {
+  const c = hotel ? "#d92b21" : "#0d7a3f";
+  const stroke = hotel ? "#7f1d1d" : "#064e3b";
+  return (
+    <svg viewBox="0 0 24 22" style={{ width: size, height: size, filter: "drop-shadow(0 1px 1px rgba(0,0,0,.4))" }}>
+      <path d="M2 11 L12 2 L22 11" fill={c} stroke={stroke} strokeWidth="1.5" />
+      <rect x="5" y="11" width="14" height="9" fill={c} stroke={stroke} strokeWidth="1.5" />
+    </svg>
+  );
+}
 
 /** A real pip die, not a Unicode glyph. */
 function Dice({ v, size }: { v: number; size: number }) {
@@ -160,21 +172,23 @@ function CellBody({ sp, i, side }: { sp: Space; i: number; side: "b" | "l" | "t"
     );
   if (i === 10)
     return (
-      <div className="flex-1 flex items-center justify-center p-[4%]" style={wrap}>
-        {/* The real board's jail corner: an orange cell with bars. */}
-        <div className="w-full h-full grid grid-rows-[1fr_auto]">
-          <div className="relative rounded-sm bg-[#f7922c] border-2 border-[#9a4d00] overflow-hidden flex items-center justify-center">
-            <div className="absolute inset-0 flex justify-evenly">
-              {Array.from({ length: 5 }, (_, n) => (
-                <span key={n} className="h-full bg-[#9a4d00]" style={{ width: "calc(var(--cell) * 0.05)" }} />
-              ))}
-            </div>
-            <span className="relative font-black text-white tracking-tight text-outline" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
-              IN KIRIKIRI
-            </span>
+      <div className="flex-1 flex flex-col" style={wrap}>
+        {/* The real board's jail corner: orange cell top-left, JUST VISITING beneath. */}
+        <div className="relative rounded-sm bg-[#f7922c] border-2 border-[#9a4d00] overflow-hidden flex items-center justify-center self-start" style={{ width: "52%", height: "46%", margin: "2%" }}>
+          <div className="absolute inset-0 flex justify-evenly">
+            {Array.from({ length: 4 }, (_, n) => (
+              <span key={n} className="h-full bg-[#9a4d00]" style={{ width: "calc(var(--cell) * 0.05)" }} />
+            ))}
           </div>
-          <span className="text-center font-black text-stone-800 leading-tight pt-[2%]" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
-            JUST VISITING
+          <span className="relative font-black text-white tracking-tight text-outline" style={{ fontSize: "calc(var(--cell) * 0.11)" }}>
+            IN JAIL
+          </span>
+        </div>
+        <div className="flex-1 flex items-center justify-center text-center">
+          <span className="font-black text-stone-800 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.14)" }}>
+            JUST
+            <br />
+            VISITING
           </span>
         </div>
       </div>
@@ -298,6 +312,34 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [giveJail, setGiveJail] = useState(false);
   const [takeJail, setTakeJail] = useState(false);
 
+  // Tokens step tile-by-tile instead of teleporting. Jail/card teleports snap instantly.
+  const [disp, setDisp] = useState<number[]>([]);
+  const dispRef = useRef<number[]>([]);
+  const posKey = view.players.map((p) => `${p.pos}:${p.inJail}:${p.out}`).join();
+  useEffect(() => {
+    const step = () => {
+      const d = dispRef.current.slice();
+      let moved = false;
+      view.players.forEach((p, i) => {
+        if (d[i] == null || p.out || p.inJail || p.pos === JAIL) d[i] = p.pos;
+        if (d[i] === p.pos) return;
+        const fwd = (p.pos - d[i] + BOARD_SIZE) % BOARD_SIZE;
+        const back = (d[i] - p.pos + BOARD_SIZE) % BOARD_SIZE;
+        d[i] = fwd <= back ? (d[i] + 1) % BOARD_SIZE : (d[i] - 1 + BOARD_SIZE) % BOARD_SIZE;
+        moved = true;
+      });
+      dispRef.current = d;
+      setDisp([...d]);
+      return moved;
+    };
+    if (!step()) return;
+    const t = setInterval(() => {
+      if (!step()) clearInterval(t);
+    }, 170);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posKey]);
+
   const me = view.players.find((p) => p.id === view.you);
   const auction = view.auction;
   const myTurn = view.turnPlayerId === view.you && !view.winnerId;
@@ -313,6 +355,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const tradeForMe = trade?.to === view.you;
   const myOffer = trade?.from === view.you;
   const laps = Math.max(0, ...view.players.filter((p) => !p.out).map((p) => p.laps));
+  const turnPos = view.players.find((p) => p.id === view.turnPlayerId)?.pos;
 
   const status = view.winnerId
     ? "Game over"
@@ -433,7 +476,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   if (IS_BUYABLE_IDX(i)) setInspect(i);
                 }}
                 role={IS_BUYABLE_IDX(i) ? "button" : undefined}
-                className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${IS_BUYABLE_IDX(i) ? "cursor-pointer" : ""} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
+                className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${IS_BUYABLE_IDX(i) ? "cursor-pointer" : ""} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${turnPos === i ? "ring-2 ring-inset ring-yellow-300 animate-pulse" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
                 style={{ gridRow: cellOf(i).row + 1, gridColumn: cellOf(i).col + 1 }}
                 title={view.mortgaged[i] ? `${SPACES[i].name} (mortgaged)` : SPACES[i].name}
               >
@@ -443,13 +486,11 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                     className={`relative shrink-0 ${side === "l" || side === "r" ? "w-[22%] h-full" : "h-[22%] w-full"} border-b border-black/20`}
                   >
                     {(view.shops[i] ?? 0) > 0 && (
-                      <span className={`absolute flex gap-px ${side === "l" || side === "r" ? "flex-col inset-y-0 justify-center left-1/2 -translate-x-1/2" : "inset-x-0 justify-center top-1/2 -translate-y-1/2"}`}>
+                      <span className={`absolute flex gap-[2px] ${side === "l" || side === "r" ? "flex-col inset-y-0 justify-center left-1/2 -translate-x-1/2" : "inset-x-0 justify-center top-1/2 -translate-y-1/2"}`}>
                         {view.shops[i] >= 5 ? (
-                          <span className="bg-[#d92b21] border border-white rounded-[1px]" style={{ width: "calc(var(--cell) * 0.13)", height: "calc(var(--cell) * 0.16)" }} />
+                          <HouseSvg hotel size="calc(var(--cell) * 0.3)" />
                         ) : (
-                          Array.from({ length: view.shops[i] }, (_, n) => (
-                            <span key={n} className="bg-[#0d7a3f] border border-white rounded-[1px]" style={{ width: "calc(var(--cell) * 0.13)", height: "calc(var(--cell) * 0.13)" }} />
-                          ))
+                          Array.from({ length: view.shops[i] }, (_, n) => <HouseSvg key={n} size="calc(var(--cell) * 0.22)" />)
                         )}
                       </span>
                     )}
@@ -461,11 +502,19 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                     M
                   </span>
                 )}
-                {oid && <span className="absolute bottom-0 left-0 right-0 h-1.5" style={{ background: TOKEN_HEX[idxOf(oid) % 4] }} />}
-                {view.players.filter((p) => p.pos === i).length > 0 && (
+                {oid && (
+                  <span
+                    className={`absolute ${side === "b" ? "bottom-0 left-0 right-0" : side === "t" ? "top-0 left-0 right-0" : side === "l" ? "left-0 top-0 bottom-0" : "right-0 top-0 bottom-0"}`}
+                    style={{
+                      background: TOKEN_HEX[idxOf(oid) % 4],
+                      [side === "l" || side === "r" ? "width" : "height"]: "calc(var(--cell) * 0.1)",
+                    }}
+                  />
+                )}
+                {view.players.filter((_, pi) => (disp[pi] ?? view.players[pi].pos) === i).length > 0 && (
                   <span className="absolute inset-x-0 bottom-[10%] flex justify-center items-end">
                     {view.players
-                      .filter((p) => p.pos === i)
+                      .filter((_, pi) => (disp[pi] ?? view.players[pi].pos) === i)
                       .map((p) => (
                         <span key={p.id} className={`-ml-1.5 first:ml-0 ${p.out ? "opacity-40" : ""}`}>
                           <Piece kind={idxOf(p.id)} color={TOKEN_HEX[idxOf(p.id) % 4]} size={corner ? 26 : 19} />
@@ -524,7 +573,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             </div>
             <div className="relative flex flex-col items-center gap-1.5">
               {view.dice && (
-                <div className="flex gap-3">
+                <div key={`${view.dice[0]}-${view.dice[1]}`} className="flex gap-3 animate-dice-tumble">
                   <Dice v={view.dice[0]} size={46} />
                   <Dice v={view.dice[1]} size={46} />
                 </div>
