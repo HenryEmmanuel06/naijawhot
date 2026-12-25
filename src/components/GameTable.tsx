@@ -5,7 +5,9 @@ import { CARD_LABELS, playableIds } from "@/lib/whot/engine";
 import type { GameView, OpponentView, PlayShape, SeatStatus } from "@/lib/whot/types";
 import { PLAY_SHAPES, VARIANT_LABELS } from "@/lib/whot/types";
 import { useSoundEnabled } from "@/lib/sound";
+import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
 import { CardBack, CardFace, ShapeIcon } from "./Card";
+import { THEME_CLASS } from "./Shell";
 import { useGameSounds } from "./useGameSounds";
 
 const AVATAR_COLORS = ["bg-sky-500", "bg-emerald-500", "bg-fuchsia-500", "bg-orange-500"];
@@ -22,36 +24,65 @@ function StatusBadge({ status }: { status: SeatStatus }) {
   );
 }
 
+function WifiOff() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+      <path d="M5 9a11 11 0 0 1 4.5-2.2M19 9a11 11 0 0 0-3.5-1.9M8.5 12.5a6.5 6.5 0 0 1 4.5-1.7M12 16h.01M3 3l18 18" />
+    </svg>
+  );
+}
+
 function Avatar({
   name,
   count,
   active,
   idx,
   status = "playing",
+  offline = false,
 }: {
   name: string;
   count: number;
   active: boolean;
   idx: number;
   status?: SeatStatus;
+  offline?: boolean;
 }) {
   return (
     <div className={`flex flex-col items-center gap-0.5 ${status === "out" ? "opacity-60 grayscale" : ""}`}>
       <div
-        className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 border-gold flex items-center justify-center text-lg font-bold text-white ${AVATAR_COLORS[idx % 4]} ${active ? "animate-glow" : ""}`}
+        className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 border-gold flex items-center justify-center text-lg font-bold text-white ${AVATAR_COLORS[idx % 4]} ${active ? "animate-glow" : ""} ${offline ? "opacity-60" : ""}`}
       >
         {name.slice(0, 1).toUpperCase()}
         <span className="absolute -top-2 -right-2 min-w-6 h-6 px-1 rounded-full bg-gold text-maroon-dark text-sm font-bold flex items-center justify-center border-2 border-white">
           {count}
         </span>
       </div>
-      <span className="text-sm font-semibold text-cyan-200 text-outline max-w-24 truncate">{name}</span>
+      <span className="text-sm font-semibold text-cyan-200 text-outline max-w-24 truncate flex items-center gap-1">
+        {offline && (
+          <span className="text-red-300" title="Connection issue">
+            <WifiOff />
+          </span>
+        )}
+        {name}
+      </span>
       <StatusBadge status={status} />
     </div>
   );
 }
 
-function Opponent({ opp, active, idx, vertical }: { opp: OpponentView; active: boolean; idx: number; vertical?: boolean }) {
+function Opponent({
+  opp,
+  active,
+  idx,
+  vertical,
+  offline,
+}: {
+  opp: OpponentView;
+  active: boolean;
+  idx: number;
+  vertical?: boolean;
+  offline?: boolean;
+}) {
   const shown = Math.min(opp.count, vertical ? 6 : 8);
   return (
     <div className={`flex items-center gap-2 ${vertical ? "flex-col" : "flex-col-reverse sm:flex-row"}`}>
@@ -60,7 +91,7 @@ function Opponent({ opp, active, idx, vertical }: { opp: OpponentView; active: b
           <CardBack key={i} size="sm" />
         ))}
       </div>
-      <Avatar name={opp.name} count={opp.count} active={active} idx={idx} status={opp.status} />
+      <Avatar name={opp.name} count={opp.count} active={active} idx={idx} status={opp.status} offline={offline} />
     </div>
   );
 }
@@ -75,9 +106,11 @@ interface Props {
   busy?: boolean;
   extras?: React.ReactNode;
   gameOverActions?: React.ReactNode;
+  /** playerId -> seconds since their last heartbeat */
+  offline?: Record<string, number>;
 }
 
-export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, onChat, busy, extras, gameOverActions }: Props) {
+export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, onChat, busy, extras, gameOverActions, offline = {} }: Props) {
   const [whotCard, setWhotCard] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [soundOn, toggleSound] = useSoundEnabled();
@@ -111,8 +144,11 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
           ? `${nameOf(view.turnPlayerId)}'s turn`
           : "…";
 
+  const offlineNow = Object.entries(offline).filter(([id]) => !view.eliminated.includes(id));
+  const kicking = offlineNow.filter(([, s]) => s >= 15);
+
   return (
-    <div className="wood-table relative min-h-dvh w-full overflow-hidden flex flex-col">
+    <div className={`${THEME_CLASS[view.theme ?? "wood"]} relative min-h-dvh w-full overflow-hidden flex flex-col`}>
       <div className="absolute top-3 left-3 z-20">
         <button
           onClick={() => setConfirmLeave(true)}
@@ -161,15 +197,25 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
             Out: {view.eliminated.map(nameOf).join(", ")}
           </span>
         )}
+        {kicking.map(([id, s]) => (
+          <span
+            key={id}
+            className={`px-3 py-1 rounded-full text-xs font-semibold border ${s >= KICK_AFTER_SECONDS ? "bg-red-700 text-white border-red-400" : "bg-black/40 text-amber-200 border-amber-400/50"}`}
+          >
+            {s >= KICK_AFTER_SECONDS
+              ? `Kicking ${nameOf(id)} out…`
+              : `${nameOf(id)}: internet issue – kicking out in ${KICK_AFTER_SECONDS - s}s`}
+          </span>
+        ))}
       </div>
 
       <div className="flex justify-center pt-3 min-h-28">
-        {top && <Opponent opp={top} active={view.turnPlayerId === top.id} idx={idxOf(top.id)} />}
+        {top && <Opponent opp={top} active={view.turnPlayerId === top.id} idx={idxOf(top.id)} offline={offline[top.id] >= 15} />}
       </div>
 
       <div className="flex-1 flex items-center justify-between px-2 sm:px-6">
         <div className="w-20 flex justify-center">
-          {left && <Opponent opp={left} active={view.turnPlayerId === left.id} idx={idxOf(left.id)} vertical />}
+          {left && <Opponent opp={left} active={view.turnPlayerId === left.id} idx={idxOf(left.id)} vertical offline={offline[left.id] >= 15} />}
         </div>
 
         <div className="flex flex-col items-center gap-3">
@@ -210,7 +256,7 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
         </div>
 
         <div className="w-20 flex justify-center">
-          {right && <Opponent opp={right} active={view.turnPlayerId === right.id} idx={idxOf(right.id)} vertical />}
+          {right && <Opponent opp={right} active={view.turnPlayerId === right.id} idx={idxOf(right.id)} vertical offline={offline[right.id] >= 15} />}
         </div>
       </div>
 

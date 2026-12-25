@@ -67,6 +67,39 @@ body {
     linear-gradient(180deg, #b06b35, #8e5126);
 }
 
+.table-felt {
+  background-color: #1f6f43;
+  background-image:
+    radial-gradient(ellipse at center, rgba(120, 255, 170, 0.16), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.06) 0px, rgba(0, 0, 0, 0.06) 1px, transparent 1px, transparent 5px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.04) 0px, rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 5px),
+    linear-gradient(180deg, #2a8a55, #155232);
+}
+
+.table-royal {
+  background-color: #3b2a6e;
+  background-image:
+    radial-gradient(ellipse at center, rgba(200, 160, 255, 0.2), transparent 70%),
+    repeating-linear-gradient(92deg, rgba(20, 10, 50, 0.2) 0px, rgba(20, 10, 50, 0.2) 2px, transparent 2px, transparent 11px),
+    linear-gradient(180deg, #4a3682, #2a1d52);
+}
+
+.table-night {
+  background-color: #101826;
+  background-image:
+    radial-gradient(ellipse at center, rgba(90, 140, 220, 0.18), transparent 70%),
+    repeating-linear-gradient(88deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 19px),
+    linear-gradient(180deg, #182233, #0a0f1a);
+}
+
+.table-sand {
+  background-color: #c9a05e;
+  background-image:
+    radial-gradient(ellipse at center, rgba(255, 240, 200, 0.3), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(140, 95, 40, 0.12) 0px, rgba(140, 95, 40, 0.12) 2px, transparent 2px, transparent 13px),
+    linear-gradient(180deg, #d8b26c, #a87f42);
+}
+
 .text-outline {
   text-shadow:
     0 2px 0 #3b1f0e,

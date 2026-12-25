@@ -8,10 +8,10 @@ import type { RoomView } from "@/lib/rooms";
 import { roomChannel, supabaseBrowser } from "@/lib/supabase/client";
 import { api, clearCreds, useCreds } from "@/lib/storage";
 import { mergePublic, optimisticView, publicUpdate, type PublicUpdate } from "@/lib/whot/sync";
-import { VARIANT_LABELS, type GameAction } from "@/lib/whot/types";
+import { TABLE_THEMES, VARIANT_LABELS, type GameAction, type TableTheme, type Variant } from "@/lib/whot/types";
 import GameTable, { Modal } from "./GameTable";
 import MultiplayerMenu from "./MultiplayerMenu";
-import { btn, Logo, Panel, Screen } from "./Shell";
+import { btn, Logo, Panel, Screen, ThemeChoice, VariantChoice } from "./Shell";
 
 const POLL_MS = 2500;
 const noop = () => () => {};
@@ -91,6 +91,18 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     [apply, refresh],
   );
 
+  // Heartbeat: marks this player connected (waiting + playing). Others use it
+  // to spot dropped connections and start the kick countdown.
+  const beat = useEffectEvent(() => {
+    void api(`/api/rooms/${code}/ping`, { playerId, token }).catch(() => {});
+  });
+  useEffect(() => {
+    if (!playerId) return;
+    beat();
+    const t = setInterval(beat, 15_000);
+    return () => clearInterval(t);
+  }, [playerId]);
+
   useEffect(() => {
     if (!playerId) return;
     const first = setTimeout(refresh, 0);
@@ -134,6 +146,39 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     }
     if (!gotView) await refresh();
   };
+  const kickNow = useEffectEvent((targetId: string) => {
+    void send("kick", { targetId });
+  });
+
+  // Count seconds since each player's last heartbeat; kick anyone gone > 70s.
+  const [offline, setOffline] = useState<Record<string, number>>({});
+  const kickAttempts = useRef(new Map<string, number>());
+  useEffect(() => {
+    const t = setInterval(() => {
+      const r = roomRef.current;
+      if (!r) return;
+      const now = Date.now();
+      const map: Record<string, number> = {};
+      for (const p of r.players) {
+        if (p.id === r.you || !p.seen) continue;
+        const s = Math.floor((now - p.seen) / 1000);
+        if (s >= 15) map[p.id] = s;
+      }
+      setOffline(map);
+      const game = r.game;
+      if (game && !game.winnerId) {
+        for (const [id, s] of Object.entries(map)) {
+          if (s < 70 || game.eliminated.includes(id)) continue;
+          if (!game.players.some((p) => p.id === id)) continue;
+          const last = kickAttempts.current.get(id) ?? 0;
+          if (now - last < 30_000) continue; // retry every 30s in case an attempt failed
+          kickAttempts.current.set(id, now);
+          kickNow(id);
+        }
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, []);
 
   const sendChat = (text: string) => {
     const name = roomRef.current?.players.find((p) => p.id === playerId)?.name ?? "Player";
@@ -192,6 +237,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         onNextRound={() => send("next", { round: room.game!.round })}
         onLeave={() => leave()}
         onChat={() => setChatOpen(true)}
+        offline={offline}
         extras={
           <>
             {chat && <ChatToast key={chat.key} msg={chat} />}
@@ -260,7 +306,16 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     );
   }
 
-  return <Lobby room={room} busy={busy} error={error} onStart={() => send("start")} onLeave={leave} onPing={() => send("ping")} />;
+  return (
+    <Lobby
+      room={room}
+      busy={busy}
+      error={error}
+      onStart={() => send("start")}
+      onLeave={leave}
+      onSettings={(variant, theme) => send("settings", { variant, theme })}
+    />
+  );
 }
 
 function ChatToast({ msg }: { msg: ChatMsg }) {
@@ -291,14 +346,14 @@ function Lobby({
   error,
   onStart,
   onLeave,
-  onPing,
+  onSettings,
 }: {
   room: RoomView;
   busy: boolean;
   error: string;
   onStart: () => void;
   onLeave: (to?: string) => void;
-  onPing: () => void;
+  onSettings: (variant: Variant, theme: TableTheme) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -309,17 +364,6 @@ function Lobby({
     const t = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, []);
-
-  // Heartbeat: keeps a quick-play room matchable only while the owner is really waiting.
-  const ping = useEffectEvent(() => {
-    if (quick) onPing();
-  });
-  useEffect(() => {
-    if (!quick) return;
-    ping();
-    const t = setInterval(ping, 30_000);
-    return () => clearInterval(t);
-  }, [quick]);
 
   const copy = async () => {
     const url = `${window.location.origin}/room/${room.code}`;
@@ -378,7 +422,16 @@ function Lobby({
                 );
               })}
             </div>
-            <p className="text-center text-sm font-semibold text-maroon">Mode: {VARIANT_LABELS[room.variant]}</p>
+            {isHost ? (
+              <div className="flex flex-col gap-3 bg-white/60 rounded-2xl p-3">
+                <VariantChoice value={room.variant} onChange={(v) => onSettings(v, room.theme)} tournament={room.maxPlayers > 2} />
+                <ThemeChoice value={room.theme} onChange={(t) => onSettings(room.variant, t)} />
+              </div>
+            ) : (
+              <p className="text-center text-sm font-semibold text-maroon">
+                Mode: {VARIANT_LABELS[room.variant]} · Table: {TABLE_THEMES[room.theme]}
+              </p>
+            )}
             <p className="text-center text-sm text-stone-600">
               {room.players.length}/{room.maxPlayers} joined · the game starts automatically when everyone is in
             </p>

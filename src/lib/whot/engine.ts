@@ -7,6 +7,7 @@ import type {
   RoundResult,
   SeatStatus,
   Shape,
+  TableTheme,
   Variant,
 } from "./types";
 
@@ -75,9 +76,10 @@ function dealRound(s: GameState) {
   s.message = s.round === 1 ? "Game started" : `Round ${s.round} started`;
 }
 
-export function newGame(players: PlayerInfo[], variant: Variant = "check"): GameState {
+export function newGame(players: PlayerInfo[], variant: Variant = "check", theme: TableTheme = "wood"): GameState {
   const s: GameState = {
     variant,
+    theme,
     round: 1,
     players,
     eliminated: [],
@@ -298,6 +300,7 @@ export function toView(s: GameState, you: string): GameView {
     you,
     youStatus: seatStatus(s, you),
     variant: s.variant,
+    theme: s.theme,
     round: s.round,
     hand: s.hands[you] ?? [],
     opponents: ordered

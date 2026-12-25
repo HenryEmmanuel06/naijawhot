@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { Credentials } from "@/lib/rooms";
-import { api, saveCreds, usePlayerName } from "@/lib/storage";
-import type { Variant } from "@/lib/whot/types";
-import { btn, Choice, NameInput, Panel, VariantChoice } from "./Shell";
+import type { Credentials, RoomView } from "@/lib/rooms";
+import { activeRoomCreds, api, clearCreds, saveCreds, usePlayerName } from "@/lib/storage";
+import type { TableTheme, Variant } from "@/lib/whot/types";
+import { btn, Choice, NameInput, Panel, ThemeChoice, VariantChoice } from "./Shell";
 
 export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: string }) {
   const router = useRouter();
@@ -13,6 +13,36 @@ export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: st
   const [tab, setTab] = useState<"create" | "join">(initialCode ? "join" : "create");
   const [players, setPlayers] = useState(2);
   const [variant, setVariant] = useState<Variant>("check");
+  const [theme, setTheme] = useState<TableTheme>("wood");
+  const [resume, setResume] = useState<RoomView | null>(null);
+  const [resumeError, setResumeError] = useState("");
+
+  // If the player was in a live match (e.g. closed the window), offer to continue or quit it.
+  useEffect(() => {
+    const a = activeRoomCreds();
+    if (!a) return;
+    api<RoomView>(`/api/rooms/${a.code}?pid=${a.playerId}&token=${a.token}`)
+      .then((v) => {
+        if (v.status === "playing" && v.game) setResume(v);
+        else clearCreds(a.code);
+      })
+      .catch(() => clearCreds(a.code));
+  }, []);
+
+  const quitMatch = async () => {
+    if (!resume) return;
+    const a = activeRoomCreds();
+    setBusy(true);
+    try {
+      if (a) await api(`/api/rooms/${resume.code}/leave`, { playerId: a.playerId, token: a.token });
+      clearCreds(resume.code);
+      setResume(null);
+    } catch (e) {
+      setResumeError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const [code, setCode] = useState(initialCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -48,6 +78,27 @@ export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: st
 
   return (
     <Panel>
+      {resume && (
+        <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-3 flex flex-col gap-2">
+          <p className="font-bold text-emerald-800 text-center">You have a match in progress!</p>
+          <p className="text-sm text-stone-600 text-center">
+            {resume.game!.players.length} players · Round {resume.game!.round} · code {resume.code}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              disabled={busy}
+              onClick={() => router.push(`/room/${resume.code}`)}
+              className="py-2.5 rounded-xl bg-emerald-500 text-white font-bold"
+            >
+              Continue
+            </button>
+            <button disabled={busy} onClick={quitMatch} className="py-2.5 rounded-xl bg-red-600 text-white font-bold">
+              {busy ? "…" : "Quit"}
+            </button>
+          </div>
+          {resumeError && <p className="text-red-700 text-sm text-center">{resumeError}</p>}
+        </div>
+      )}
       <div className="grid grid-cols-2 bg-stone-200 rounded-2xl p-1">
         {(["create", "join"] as const).map((t) => (
           <button
@@ -73,7 +124,8 @@ export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: st
             ]}
           />
           <VariantChoice value={variant} onChange={setVariant} tournament={players > 2} />
-          <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant })} className={btn.primary}>
+          <ThemeChoice value={theme} onChange={setTheme} />
+          <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant, theme })} className={btn.primary}>
             {busy ? "Creating…" : "Create & get code"}
           </button>
         </>

@@ -11,6 +11,18 @@ export const VARIANT_LABELS: Record<Variant, string> = {
   highest: "Highest number out",
 };
 
+export const TABLE_THEMES = {
+  wood: "Classic Wood",
+  felt: "Green Felt",
+  royal: "Royal Purple",
+  night: "Midnight Blue",
+  sand: "Desert Sand",
+} as const;
+
+export type TableTheme = keyof typeof TABLE_THEMES;
+
+export const KICK_AFTER_SECONDS = 70;
+
 export interface Card {
   id: string;
   shape: Shape;
@@ -38,6 +50,7 @@ export interface RoundResult {
 
 export interface GameState {
   variant: Variant;
+  theme: TableTheme;
   round: number;
   players: PlayerInfo[];
   eliminated: string[];
@@ -72,6 +85,7 @@ export interface GameView {
   you: string;
   youStatus: SeatStatus;
   variant: Variant;
+  theme: TableTheme;
   round: number;
   hand: Card[];
   opponents: OpponentView[];

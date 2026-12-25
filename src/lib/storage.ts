@@ -33,15 +33,27 @@ export interface StoredCreds {
 }
 
 const credKey = (code: string) => `whot-room-${code.toUpperCase()}`;
+const ACTIVE_KEY = "whot-active-room";
 
 export function saveCreds(code: string, creds: StoredCreds) {
   localStorage.setItem(credKey(code), JSON.stringify(creds));
+  localStorage.setItem(ACTIVE_KEY, code.toUpperCase());
   window.dispatchEvent(new Event(EVENT));
 }
 
 export function clearCreds(code: string) {
   localStorage.removeItem(credKey(code));
+  if (localStorage.getItem(ACTIVE_KEY) === code.toUpperCase()) localStorage.removeItem(ACTIVE_KEY);
   window.dispatchEvent(new Event(EVENT));
+}
+
+/** Credentials for the room the user was most recently playing in, for resuming. */
+export function activeRoomCreds(): { code: string } & StoredCreds | null {
+  const code = localStorage.getItem(ACTIVE_KEY);
+  if (!code) return null;
+  const raw = localStorage.getItem(credKey(code));
+  if (!raw) return null;
+  return { code, ...(JSON.parse(raw) as StoredCreds) };
 }
 
 export function useCreds(code: string): StoredCreds | null {

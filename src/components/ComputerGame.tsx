@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { chooseBotAction, type Difficulty } from "@/lib/whot/bot";
 import { applyAction, currentPlayer, isActive, newGame, nextRound, toView } from "@/lib/whot/engine";
-import type { GameAction, GameState, Variant } from "@/lib/whot/types";
+import type { GameAction, GameState, TableTheme, Variant } from "@/lib/whot/types";
 import { usePlayerName } from "@/lib/storage";
 import GameTable from "./GameTable";
-import { btn, Choice, Logo, Panel, Screen, VariantChoice } from "./Shell";
+import { btn, Choice, Logo, Panel, Screen, ThemeChoice, VariantChoice } from "./Shell";
 
 const BOT_NAMES = ["Musa", "Tunde", "Chioma"];
 const ME = "me";
@@ -18,6 +18,7 @@ export default function ComputerGame() {
   const [opponents, setOpponents] = useState(1);
   const [difficulty, setDifficulty] = useState<Difficulty>("hard");
   const [variant, setVariant] = useState<Variant>("check");
+  const [theme, setTheme] = useState<TableTheme>("wood");
   const [game, setGame] = useState<GameState | null>(null);
 
   const start = () =>
@@ -28,6 +29,7 @@ export default function ComputerGame() {
           ...BOT_NAMES.slice(0, opponents).map((n, i) => ({ id: `bot-${i}`, name: n, isBot: true })),
         ],
         variant,
+        theme,
       ),
     );
 
@@ -66,6 +68,7 @@ export default function ComputerGame() {
             ]}
           />
           <VariantChoice value={variant} onChange={setVariant} tournament={opponents > 1} />
+          <ThemeChoice value={theme} onChange={setTheme} />
           <Choice
             label="Difficulty"
             value={difficulty}

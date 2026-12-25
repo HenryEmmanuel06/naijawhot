@@ -1,6 +1,43 @@
 import Link from "next/link";
-import { VARIANT_LABELS, type Variant } from "@/lib/whot/types";
+import { TABLE_THEMES, VARIANT_LABELS, type TableTheme, type Variant } from "@/lib/whot/types";
 import { CardFace } from "./Card";
+
+export const THEME_CLASS: Record<TableTheme, string> = {
+  wood: "wood-table",
+  felt: "table-felt",
+  royal: "table-royal",
+  night: "table-night",
+  sand: "table-sand",
+};
+
+const THEME_SWATCH: Record<TableTheme, string> = {
+  wood: "bg-[#a0612f]",
+  felt: "bg-[#1f6f43]",
+  royal: "bg-[#3b2a6e]",
+  night: "bg-[#101826]",
+  sand: "bg-[#c9a05e]",
+};
+
+export function ThemeChoice({ value, onChange }: { value: TableTheme; onChange: (v: TableTheme) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-semibold text-stone-600">Table background</span>
+      <div className="grid grid-cols-5 gap-2">
+        {(Object.keys(TABLE_THEMES) as TableTheme[]).map((t) => (
+          <button
+            key={t}
+            onClick={() => onChange(t)}
+            title={TABLE_THEMES[t]}
+            className={`flex flex-col items-center gap-1 ${t === value ? "" : "opacity-60 hover:opacity-100"}`}
+          >
+            <span className={`w-full aspect-square rounded-xl border-4 ${THEME_SWATCH[t]} ${t === value ? "border-gold" : "border-white"}`} />
+            <span className="text-[10px] font-semibold text-stone-600 text-center leading-tight">{TABLE_THEMES[t]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function Logo() {
   return (

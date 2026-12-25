@@ -2,19 +2,23 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "./supabase/server";
 import { applyAction, forfeit, newGame, nextRound, toView } from "./whot/engine";
-import type { GameAction, GameState, GameView, Variant } from "./whot/types";
+import type { GameAction, GameState, GameView, TableTheme, Variant } from "./whot/types";
+import { TABLE_THEMES } from "./whot/types";
 
 const TABLE = "whot_rooms";
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const STALE_AFTER_MS = 70 * 1000;
 
 interface RoomPlayer {
   id: string;
   name: string;
   token: string;
+  /** Last heartbeat epoch ms – used to detect players who closed or lost connection. */
+  seen?: number;
 }
 
-/** Before the game starts, `state` only holds the room settings ({ variant }). */
-type StoredState = GameState | { variant: Variant };
+/** Before the game starts, `state` only holds the room settings ({ variant, theme }). */
+type StoredState = GameState | { variant: Variant; theme?: TableTheme };
 
 interface RoomRow {
   code: string;
@@ -34,8 +38,9 @@ export interface RoomView {
   status: RoomRow["status"];
   variant: Variant;
   maxPlayers: number;
+  theme: TableTheme;
   hostId: string;
-  players: { id: string; name: string }[];
+  players: { id: string; name: string; seen?: number }[];
   you: string;
   game: GameView | null;
 }
@@ -66,8 +71,10 @@ export async function handle<T>(fn: () => Promise<T>) {
 
 const cleanName = (name: unknown) => String(name ?? "").trim().slice(0, 16) || "Player";
 const cleanVariant = (v: unknown): Variant => (v === "highest" ? "highest" : "check");
+const cleanTheme = (v: unknown): TableTheme => (typeof v === "string" && v in TABLE_THEMES ? (v as TableTheme) : "wood");
 const gameOf = (row: RoomRow): GameState | null => (row.state && "players" in row.state ? row.state : null);
 const variantOf = (row: RoomRow) => cleanVariant(row.state?.variant);
+const themeOf = (row: RoomRow): TableTheme => (row.state && "players" in row.state ? row.state.theme : cleanTheme(row.state?.theme));
 
 function genCode() {
   return Array.from(randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
@@ -107,6 +114,7 @@ function startPatch(row: RoomRow): Partial<RoomRow> {
   const state = newGame(
     row.players.map(({ id, name }) => ({ id, name })),
     variantOf(row),
+    themeOf(row),
   );
   // Keep seq increasing across rematches so clients can drop stale updates.
   state.seq = (gameOf(row)?.seq ?? 0) + 1;
@@ -122,8 +130,9 @@ function viewOf(row: RoomRow, playerId: string): RoomView {
     variant: variantOf(row),
     maxPlayers: row.max_players,
     hostId: row.host_id,
-    players: row.players.map(({ id, name }) => ({ id, name })),
+    players: row.players.map(({ id, name, seen }) => ({ id, name, seen })),
     you: playerId,
+    theme: themeOf(row),
     game: game && game.players.some((p) => p.id === playerId) ? toView(game, playerId) : null,
   };
 }
@@ -133,9 +142,10 @@ export async function createRoom(
   maxPlayers: number,
   name: unknown,
   variant: unknown = "check",
+  theme: unknown = "wood",
 ): Promise<Credentials> {
   if (![2, 3, 4].includes(maxPlayers)) throw new HttpError(400, "Players must be 2, 3 or 4");
-  const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID() };
+  const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID(), seen: Date.now() };
   for (let i = 0; i < 5; i++) {
     const code = genCode();
     const { error } = await supabaseAdmin()
@@ -146,7 +156,7 @@ export async function createRoom(
         max_players: maxPlayers,
         host_id: player.id,
         players: [player],
-        state: { variant: cleanVariant(variant) },
+        state: { variant: cleanVariant(variant), theme: cleanTheme(theme) },
       });
     if (!error) return { code, playerId: player.id, token: player.token };
     if (error.code !== "23505") throw new HttpError(500, error.message);
@@ -155,7 +165,7 @@ export async function createRoom(
 }
 
 export async function joinRoom(code: string, name: unknown): Promise<Credentials> {
-  const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID() };
+  const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID(), seen: Date.now() };
   const row = await mutate(code, (r) => {
     if (r.status !== "waiting") throw new HttpError(409, "This game has already started");
     if (r.mode === "quick" && Date.now() - new Date(r.updated_at ?? 0).getTime() > 90 * 1000)
@@ -192,12 +202,43 @@ export async function quickplay(name: unknown): Promise<Credentials> {
   return createRoom("quick", 2, name);
 }
 
-/** Keeps a waiting quick-play room matchable while its owner is actually on the screen. */
+/** Heartbeat: keeps a waiting room matchable and marks the player as connected during play. */
 export async function pingRoom(code: string, playerId: string, token: string) {
   const row = await getRow(code);
   auth(row, playerId, token);
-  if (row.status !== "waiting") return;
-  await supabaseAdmin().from(TABLE).update({ updated_at: new Date().toISOString() }).eq("code", row.code);
+  if (row.status === "finished") return;
+  const me = row.players.find((p) => p.id === playerId)!;
+  if (me.seen && Date.now() - me.seen < 8000) return;
+  const players = row.players.map((p) => (p.id === playerId ? { ...p, seen: Date.now() } : p));
+  // Version-checked so a heartbeat can never overwrite a move or a join – conflicts are just skipped.
+  await supabaseAdmin()
+    .from(TABLE)
+    .update({ players, updated_at: new Date().toISOString() })
+    .eq("code", row.code)
+    .eq("version", row.version);
+}
+
+/** Kick a player who has been disconnected for more than STALE_AFTER_MS. */
+export async function kickPlayer(code: string, playerId: string, token: string, targetId: string) {
+  await mutate(code, (r) => {
+    auth(r, playerId, token);
+    if (playerId === targetId) throw new HttpError(400, "You can't kick yourself");
+    const target = r.players.find((p) => p.id === targetId);
+    if (!target) throw new HttpError(404, "Player is not in this room");
+    if (!target.seen || Date.now() - target.seen < STALE_AFTER_MS)
+      throw new HttpError(409, "Player is not disconnected long enough");
+    return leavePatch(r, targetId);
+  });
+}
+
+/** The host may change the mode and table theme while the room is still waiting. */
+export async function setRoomSettings(code: string, playerId: string, token: string, variant: unknown, theme: unknown) {
+  await mutate(code, (r) => {
+    auth(r, playerId, token);
+    if (r.host_id !== playerId) throw new HttpError(403, "Only the host can change settings");
+    if (r.status !== "waiting") throw new HttpError(409, "The game has already started");
+    return { state: { variant: cleanVariant(variant), theme: cleanTheme(theme) } };
+  });
 }
 
 export async function startRoom(code: string, playerId: string, token: string) {
@@ -232,17 +273,21 @@ export async function advanceRound(code: string, playerId: string, token: string
   return viewOf(row, playerId);
 }
 
+function leavePatch(r: RoomRow, playerId: string): Partial<RoomRow> {
+  const players = r.players.filter((p) => p.id !== playerId);
+  const host_id = r.host_id === playerId && players.length ? players[0].id : r.host_id;
+  const game = gameOf(r);
+  if (r.status === "playing" && game) {
+    const state = forfeit(game, playerId);
+    return { players, host_id, state, status: state.winnerId || !players.length ? "finished" : "playing" };
+  }
+  return { players, host_id, status: players.length ? r.status : "finished" };
+}
+
 export async function leaveRoom(code: string, playerId: string, token: string) {
   await mutate(code, (r) => {
     auth(r, playerId, token);
-    const players = r.players.filter((p) => p.id !== playerId);
-    const host_id = r.host_id === playerId && players.length ? players[0].id : r.host_id;
-    const game = gameOf(r);
-    if (r.status === "playing" && game) {
-      const state = forfeit(game, playerId);
-      return { players, host_id, state, status: state.winnerId || !players.length ? "finished" : "playing" };
-    }
-    return { players, host_id, status: players.length ? r.status : "finished" };
+    return leavePatch(r, playerId);
   });
 }
 
