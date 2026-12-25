@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BOARD_SIZE, GROUP_HEX, GROUPS, JAIL, RAILROAD_RENT, SHOP_COST, SHOP_RENT, SPACES, UTILITY_MULT, type Space } from "@/lib/poly/board";
+import { BOARD_SIZE, GO, GROUP_HEX, GROUPS, JAIL, RAILROAD_RENT, SHOP_COST, SHOP_RENT, SPACES, UTILITY_MULT, type Space } from "@/lib/poly/board";
 import { canBuild, canSell, JAIL_FINE, LAST_STOP, MIN_BID, ownsGroup, PURCHASABLE as IS_BUYABLE_IDX, rentOf } from "@/lib/poly/engine";
 import type { PolyAction, PolyView } from "@/lib/poly/types";
 import { installAudioUnlock, say, sfx, useSoundEnabled } from "@/lib/sound";
@@ -44,6 +44,26 @@ const PIPS: Record<number, [number, number][]> = {
     [70, 76],
   ],
 };
+
+/** A ₦ coin that flies from one board cell to another (rent, trades, salary). */
+function FlyCoin({ from, to }: { from: number; to: number }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const r = requestAnimationFrame(() => requestAnimationFrame(() => setOn(true)));
+    return () => cancelAnimationFrame(r);
+  }, []);
+  const cell = cellOf(on ? to : from);
+  return (
+    <span
+      className="absolute z-30 pointer-events-none transition-all duration-700 ease-in-out"
+      style={{ left: `calc(var(--cell) * ${cell.col + 0.5})`, top: `calc(var(--cell) * ${cell.row + 0.5})`, transform: `translate(-50%,-50%) scale(${on ? 1 : 0.4})`, opacity: on ? 1 : 0 }}
+    >
+      <span className="flex items-center justify-center rounded-full bg-[#f5c518] border-2 border-[#b38f0e] text-[#5e1013] font-black shadow-lg" style={{ width: "calc(var(--cell) * 0.5)", height: "calc(var(--cell) * 0.5)", fontSize: "calc(var(--cell) * 0.3)" }}>
+        ₦
+      </span>
+    </span>
+  );
+}
 
 /** A little house (or red hotel) sitting on a property's colour band. */
 function HouseSvg({ hotel = false, size }: { hotel?: boolean; size: string }) {
@@ -345,6 +365,9 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [floaters, setFloaters] = useState<{ key: number; player: string; amount: number }[]>([]);
   const prevCash = useRef<Record<string, number>>({});
   const floaterSeq = useRef(0);
+  // Coins that fly across the board on transfers.
+  const [coins, setCoins] = useState<{ key: number; from: number; to: number }[]>([]);
+  const coinSeq = useRef(0);
   useEffect(() => {
     const adds: typeof floaters = [];
     for (const p of view.players) {
@@ -360,10 +383,27 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
         const mine = adds.find((a) => a.player === view.you);
         if (mine) sfx.cash(mine.amount > 0);
       }
+      // Pair losses with gains: rent/trades fly player→player, salary and bank
+      // payouts fly out of the GO corner, payments to the bank fly into it.
+      const posOf = (id: string) => view.players.find((p) => p.id === id)?.pos ?? GO;
+      const losers = adds.filter((a) => a.amount < 0);
+      const newCoins: typeof coins = [];
+      for (const w of adds.filter((a) => a.amount > 0)) {
+        const li = losers.findIndex((l) => l.player !== w.player);
+        const from = li >= 0 ? posOf(losers[li].player) : GO;
+        newCoins.push({ key: ++coinSeq.current, from, to: posOf(w.player) });
+        if (li >= 0) losers.splice(li, 1);
+      }
+      for (const l of losers) newCoins.push({ key: ++coinSeq.current, from: posOf(l.player), to: GO });
       setTimeout(() => {
         setFloaters((f) => [...f, ...adds]);
+        setCoins((c) => [...c, ...newCoins]);
         const keys = new Set(adds.map((a) => a.key));
-        setTimeout(() => setFloaters((f) => f.filter((x) => !keys.has(x.key))), 1500);
+        const ckeys = new Set(newCoins.map((c) => c.key));
+        setTimeout(() => {
+          setFloaters((f) => f.filter((x) => !keys.has(x.key)));
+          setCoins((c) => c.filter((x) => !ckeys.has(x.key)));
+        }, 1500);
       }, 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -494,7 +534,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
 
       <div className="p-1.5 rounded-lg bg-[#14532d] shadow-2xl" style={{ width: "calc(var(--board) + 12px)" }}>
         <div
-          className="grid gap-0"
+          className="grid gap-0 relative"
           style={{
             gridTemplateColumns: "1.3fr repeat(9,1fr) 1.3fr",
             gridTemplateRows: "1.3fr repeat(9,1fr) 1.3fr",
@@ -546,12 +586,22 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   </span>
                 )}
                 {oid && (
+                  <>
+                    {/* Owner tint wash + thick outer-edge strip in the player's colour. */}
+                    <span className="absolute inset-0 pointer-events-none" style={{ background: TOKEN_HEX[idxOf(oid) % 4], opacity: 0.13 }} />
+                    <span
+                      className={`absolute ${side === "b" ? "bottom-0 left-0 right-0" : side === "t" ? "top-0 left-0 right-0" : side === "l" ? "left-0 top-0 bottom-0" : "right-0 top-0 bottom-0"}`}
+                      style={{
+                        background: TOKEN_HEX[idxOf(oid) % 4],
+                        [side === "l" || side === "r" ? "width" : "height"]: "calc(var(--cell) * 0.1)",
+                      }}
+                    />
+                  </>
+                )}
+                {view.mortgaged[i] && (
                   <span
-                    className={`absolute ${side === "b" ? "bottom-0 left-0 right-0" : side === "t" ? "top-0 left-0 right-0" : side === "l" ? "left-0 top-0 bottom-0" : "right-0 top-0 bottom-0"}`}
-                    style={{
-                      background: TOKEN_HEX[idxOf(oid) % 4],
-                      [side === "l" || side === "r" ? "width" : "height"]: "calc(var(--cell) * 0.1)",
-                    }}
+                    className="absolute inset-0 pointer-events-none"
+                    style={{ background: "repeating-linear-gradient(45deg, rgba(87,83,78,.3) 0 5px, transparent 5px 10px)" }}
                   />
                 )}
                 {view.players.filter((_, pi) => (disp[pi] ?? view.players[pi].pos) === i).length > 0 && (
@@ -617,8 +667,12 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             <div className="relative flex flex-col items-center gap-1.5">
               {view.dice && (
                 <div key={`${view.dice[0]}-${view.dice[1]}`} className="flex gap-3 animate-dice-tumble">
-                  <Dice v={view.dice[0]} size={46} />
-                  <Dice v={view.dice[1]} size={46} />
+                  <span style={{ transform: `rotate(${(view.dice[0] * 37) % 14 - 7}deg)` }}>
+                    <Dice v={view.dice[0]} size={46} />
+                  </span>
+                  <span style={{ transform: `rotate(${(view.dice[1] * 53) % 14 - 7}deg)` }}>
+                    <Dice v={view.dice[1]} size={46} />
+                  </span>
                 </div>
               )}
               {view.card && (
@@ -628,6 +682,9 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               )}
             </div>
           </div>
+          {coins.map((c) => (
+            <FlyCoin key={c.key} from={c.from} to={c.to} />
+          ))}
         </div>
       </div>
 
