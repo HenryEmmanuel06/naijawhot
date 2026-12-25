@@ -11,6 +11,12 @@ const fredoka = Fredoka({
 export const metadata: Metadata = {
   title: "Naija Whot",
   description: "Play Naija Whot against the computer or with friends online.",
+  applicationName: "Naija Whot",
+  appleWebApp: {
+    capable: true,
+    title: "Naija Whot",
+    statusBarStyle: "black",
+  },
 };
 
 export const viewport: Viewport = {
