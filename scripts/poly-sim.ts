@@ -34,9 +34,9 @@ for (let g = 0; g < GAMES; g++) {
 let s = newPolyGame([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
 s.owners[1] = "a";
 s.owners[3] = "a";
-console.log("group owned:", ownsGroup(s, 1, "a"), "rent x2:", rentOf(s, 1) === 8);
+console.log("group owned:", ownsGroup(s, 1, "a"), "rent x2:", rentOf(s, 1) === 4);
 s.shops[1] = 2;
-console.log("2 shops rent:", rentOf(s, 1) === 40); // base 4 × 10
+console.log("2 houses rent:", rentOf(s, 1) === 30); // base 2 × 15
 s.mortgaged[1] = true;
 console.log("mortgaged rent:", rentOf(s, 1) === 0);
 

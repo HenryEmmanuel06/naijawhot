@@ -11,8 +11,8 @@ export const polyActor = (s: PolyState): PolyPlayer => {
   return s.players[s.turn];
 };
 
-/** Rough market value of a side of a trade: cash + list price of properties. */
-const sideWorth = (cash: number, spaces: number[]) => cash + spaces.reduce((t, i) => t + (SPACES[i].price ?? 0), 0);
+/** Rough market value of a side of a trade: cash + free cards + list price of properties. */
+const sideWorth = (cash: number, spaces: number[], jailFree = 0) => cash + jailFree * 50 + spaces.reduce((t, i) => t + (SPACES[i].price ?? 0), 0);
 
 /** One bot step: answer trades, bid in auctions, build/sell/mortgage, roll / jail options, buy, end. */
 export function choosePolyAction(s: PolyState): PolyAction {
@@ -20,8 +20,8 @@ export function choosePolyAction(s: PolyState): PolyAction {
 
   // Answer a trade offer aimed at us: accept only if we come out clearly ahead.
   if (s.trade) {
-    const mine = sideWorth(s.trade.takeCash, s.trade.take);
-    const theirs = sideWorth(s.trade.giveCash, s.trade.give);
+    const mine = sideWorth(s.trade.takeCash, s.trade.take, s.trade.takeJailFree);
+    const theirs = sideWorth(s.trade.giveCash, s.trade.give, s.trade.giveJailFree);
     // Finishing a colour set is worth a premium.
     const completes = s.trade.give.some((i) => {
       const g = SPACES[i].group;
@@ -53,7 +53,11 @@ export function choosePolyAction(s: PolyState): PolyAction {
       const sellable = SPACES.findIndex((_, i) => canSell(s, p.id, i));
       if (sellable >= 0) return { type: "sell", space: sellable };
       const i = SPACES.findIndex(
-        (sp, j) => sp.kind === "property" && s.owners[j] === p.id && !s.mortgaged[j] && !GROUPS[sp.group ?? "brown"].some((g) => s.shops[g] > 0),
+        (sp, j) =>
+          (sp.kind === "property" || sp.kind === "railroad" || sp.kind === "utility") &&
+          s.owners[j] === p.id &&
+          !s.mortgaged[j] &&
+          !GROUPS[sp.group ?? "brown"].some((g) => s.shops[g] > 0),
       );
       if (i >= 0) return { type: "mortgage", space: i };
     }
@@ -69,8 +73,7 @@ export function choosePolyAction(s: PolyState): PolyAction {
   if (s.phase === "buy" && s.pendingBuy != null) {
     const sp = SPACES[s.pendingBuy];
     const price = sp.price ?? 0;
-    const owned = GROUPS[sp.group ?? "brown"].filter((i) => s.owners[i] === p.id).length;
-    const completes = sp.group != null && owned === GROUPS[sp.group].length - 1;
+    const completes = sp.group != null && GROUPS[sp.group].filter((i) => s.owners[i] === p.id).length === GROUPS[sp.group].length - 1;
     // Always finish a colour set we can afford; otherwise keep a cash buffer.
     if (completes && p.cash >= price) return { type: "buy" };
     return p.cash - price >= CASH_BUFFER ? { type: "buy" } : { type: "skip" };

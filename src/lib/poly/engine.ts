@@ -1,5 +1,5 @@
 import type { TableTheme } from "../whot/types";
-import { BLESSING, BOARD_SIZE, GO, GROUPS, JAIL, MAX_SHOPS, SHOP_COST, SHOP_RENT, SPACES, SURPRISE, type CardEffect } from "./board";
+import { BLESSING, BOARD_SIZE, GO, GROUPS, JAIL, MAX_SHOPS, RAILROAD_RENT, SHOP_COST, SHOP_RENT, SPACES, SURPRISE, UTILITY_MULT, type CardEffect } from "./board";
 import type { PolyAction, PolyPlayer, PolyPlayerInfo, PolyState, PolyView } from "./types";
 
 export class PolyError extends Error {}
@@ -53,19 +53,35 @@ export const ownsGroup = (s: { owners: (string | null)[] }, spaceIndex: number, 
   return !!group && GROUPS[group].every((i) => s.owners[i] === ownerId);
 };
 
+/** Spaces that can be bought, auctioned, rented, mortgaged and traded. */
+export const PURCHASABLE = (i: number) => {
+  const k = SPACES[i].kind;
+  return k === "property" || k === "railroad" || k === "utility";
+};
+
 /** Spaces in the same colour group as `spaceIndex`. */
 const groupOf = (spaceIndex: number) => GROUPS[SPACES[spaceIndex].group ?? "brown"];
 
+/** How many of a kind (railroad / utility) the owner holds – rent scales with it. */
+const countOwned = (s: { owners: (string | null)[] }, kind: "railroad" | "utility", ownerId: string) =>
+  SPACES.reduce((n, sp, i) => n + (sp.kind === kind && s.owners[i] === ownerId ? 1 : 0), 0);
+
 /**
- * Rent for a space: base × shop multiplier, or ×2 when the owner holds the
- * full colour set with no shops yet. Mortgaged properties earn nothing.
+ * Rent for a space:
+ * - property: base × building multiplier, or ×2 on a full colour set with no buildings
+ * - railroad: ₦25 / 50 / 100 / 200 by stations owned
+ * - utility: 4× or 10× the dice roll
+ * Mortgaged properties earn nothing.
  */
-export const rentOf = (s: { owners: (string | null)[]; shops?: number[]; mortgaged?: boolean[] }, spaceIndex: number) => {
+export const rentOf = (s: { owners: (string | null)[]; shops?: number[]; mortgaged?: boolean[] }, spaceIndex: number, diceSum = 7) => {
   const sp = SPACES[spaceIndex];
-  if (sp.kind !== "property" || s.mortgaged?.[spaceIndex]) return 0;
+  if (!PURCHASABLE(spaceIndex) || s.mortgaged?.[spaceIndex]) return 0;
+  const owner = s.owners[spaceIndex] ?? "";
+  if (sp.kind === "railroad") return RAILROAD_RENT[Math.max(0, countOwned(s, "railroad", owner) - 1)];
+  if (sp.kind === "utility") return UTILITY_MULT[Math.min(1, countOwned(s, "utility", owner) - 1)] * diceSum;
   const shops = s.shops?.[spaceIndex] ?? 0;
   if (shops > 0) return (sp.rent ?? 0) * SHOP_RENT[shops];
-  return (sp.rent ?? 0) * (ownsGroup(s, spaceIndex, s.owners[spaceIndex] ?? "") ? 2 : 1);
+  return (sp.rent ?? 0) * (ownsGroup(s, spaceIndex, owner) ? 2 : 1);
 };
 
 /**
@@ -88,6 +104,7 @@ export const canSell = (s: { owners: (string | null)[]; shops: number[] }, playe
 /** Cash + property (half price when mortgaged) + shops – decides the lap-limit winner. */
 export const worthOf = (s: PolyState, id: string) =>
   (s.players.find((p) => p.id === id)?.cash ?? 0) +
+  (s.players.find((p) => p.id === id)?.jailFree ?? 0) * 50 +
   SPACES.reduce(
     (t, sp, i) =>
       t +
@@ -121,12 +138,17 @@ function checkWinner(s: PolyState) {
   }
 }
 
-/** Player goes bust. A debt to another player hands them the properties; a debt to the bank returns them unowned. */
+/** Player goes bust. A debt to another player hands them the properties and free cards; a debt to the bank returns them. */
 function bankrupt(s: PolyState, p: PolyPlayer, creditorId?: string) {
   p.out = true;
   p.inJail = false;
   p.cash = 0;
   if (s.trade && (s.trade.from === p.id || s.trade.to === p.id)) s.trade = null;
+  if (creditorId) {
+    const creditor = s.players.find((x) => x.id === creditorId);
+    if (creditor) creditor.jailFree += p.jailFree;
+  }
+  p.jailFree = 0;
   s.owners = s.owners.map((o, i) => {
     if (o !== p.id) return o;
     if (creditorId) return creditorId;
@@ -212,13 +234,15 @@ function resolveLanding(s: PolyState, p: PolyPlayer) {
     case "blessing":
       drawCard(s, p, sp.kind);
       return;
-    case "property": {
+    case "property":
+    case "railroad":
+    case "utility": {
       const owner = s.owners[p.pos];
       if (!owner) {
         s.phase = "buy";
         s.pendingBuy = p.pos;
       } else if (owner !== p.id && !s.mortgaged[p.pos]) {
-        charge(s, p, rentOf(s, p.pos), owner);
+        charge(s, p, rentOf(s, p.pos, (s.dice?.[0] ?? 0) + (s.dice?.[1] ?? 0)), owner);
       }
       return;
     }
@@ -291,10 +315,13 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
         // Revalidate – things may have changed since the offer was made.
         if (t.give.some((i) => s.owners[i] !== t.from) || t.take.some((i) => s.owners[i] !== t.to)) throw new PolyError("The offer is no longer valid");
         if (from.cash < t.giveCash || to.cash < t.takeCash) throw new PolyError("Someone can't afford this trade anymore");
+        if (from.jailFree < t.giveJailFree || to.jailFree < t.takeJailFree) throw new PolyError("The cards aren't there anymore");
         for (const i of t.give) s.owners[i] = t.to;
         for (const i of t.take) s.owners[i] = t.from;
         from.cash += t.takeCash - t.giveCash;
         to.cash += t.giveCash - t.takeCash;
+        from.jailFree += t.takeJailFree - t.giveJailFree;
+        to.jailFree += t.giveJailFree - t.takeJailFree;
         s.trade = null;
         log(s, `Trade! ${from.name} and ${to.name} swapped${t.giveCash ? ` + ₦${t.giveCash}` : ""}${t.takeCash ? ` + ₦${t.takeCash}` : ""}`);
       } else {
@@ -431,13 +458,15 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
       if (!to || to.out || to.id === p.id) throw new PolyError("Pick another player");
       const giveCash = Math.max(0, Math.floor(Number(action.giveCash) || 0));
       const takeCash = Math.max(0, Math.floor(Number(action.takeCash) || 0));
+      const giveJailFree = Math.max(0, Math.floor(Number(action.giveJailFree) || 0));
+      const takeJailFree = Math.max(0, Math.floor(Number(action.takeJailFree) || 0));
       const give = [...new Set(action.give ?? [])];
       const take = [...new Set(action.take ?? [])];
-      if (!give.length && !take.length && !giveCash && !takeCash) throw new PolyError("There's nothing in this offer");
+      if (!give.length && !take.length && !giveCash && !takeCash && !giveJailFree && !takeJailFree) throw new PolyError("There's nothing in this offer");
       if (give.some((i) => s.owners[i] !== p.id) || take.some((i) => s.owners[i] !== to.id)) throw new PolyError("Someone doesn't own one of those properties");
       if (give.concat(take).some((i) => s.shops[i] > 0)) throw new PolyError("Sell the buildings on those properties first");
-      if (giveCash > p.cash || takeCash > to.cash) throw new PolyError("Someone can't afford that");
-      s.trade = { from: p.id, to: to.id, giveCash, give, takeCash, take };
+      if (giveCash > p.cash || takeCash > to.cash || giveJailFree > p.jailFree || takeJailFree > to.jailFree) throw new PolyError("Someone can't afford that");
+      s.trade = { from: p.id, to: to.id, giveCash, give, giveJailFree, takeCash, take, takeJailFree };
       log(s, `${p.name} offered ${to.name} a trade`);
       break;
     }

@@ -33,7 +33,7 @@ export type PolyAction =
   | { type: "sell"; space: number } // sell a building back to the bank for half price
   | { type: "mortgage"; space: number }
   | { type: "unmortgage"; space: number }
-  | { type: "offer"; to: string; giveCash: number; give: number[]; takeCash: number; take: number[] }
+  | { type: "offer"; to: string; giveCash: number; give: number[]; takeCash: number; take: number[]; giveJailFree?: number; takeJailFree?: number }
   | { type: "tradeAnswer"; accept: boolean }
   | { type: "tradeCancel" }
   | { type: "end" };
@@ -60,9 +60,11 @@ export interface Trade {
   /** Cash and properties `from` hands over. */
   giveCash: number;
   give: number[];
+  giveJailFree: number;
   /** Cash and properties `to` hands over. */
   takeCash: number;
   take: number[];
+  takeJailFree: number;
 }
 
 export interface PolyState {
