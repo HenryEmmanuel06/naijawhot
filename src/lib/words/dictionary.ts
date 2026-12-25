@@ -12,7 +12,7 @@ export function loadDictionary() {
       if (!r.ok) throw new Error("Could not load the dictionary");
       return r.text();
     })
-    .then((t) => new Set(t.toUpperCase().split("\n").filter(Boolean)))
+    .then((t) => new Set(t.toUpperCase().split(/\r?\n/).filter(Boolean)))
     .catch((e) => {
       dictPromise = null;
       throw e;
