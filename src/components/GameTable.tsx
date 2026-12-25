@@ -1,0 +1,379 @@
+"use client";
+
+import { useEffect, useEffectEvent, useState } from "react";
+import { CARD_LABELS, playableIds } from "@/lib/whot/engine";
+import type { GameView, OpponentView, PlayShape, SeatStatus } from "@/lib/whot/types";
+import { PLAY_SHAPES, VARIANT_LABELS } from "@/lib/whot/types";
+import { CardBack, CardFace, ShapeIcon } from "./Card";
+
+const AVATAR_COLORS = ["bg-sky-500", "bg-emerald-500", "bg-fuchsia-500", "bg-orange-500"];
+const NEXT_ROUND_SECONDS = 6;
+
+function StatusBadge({ status }: { status: SeatStatus }) {
+  if (status === "playing") return null;
+  return (
+    <span
+      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border border-white ${status === "safe" ? "bg-emerald-500 text-white" : "bg-red-600 text-white"}`}
+    >
+      {status === "safe" ? "SAFE" : "OUT"}
+    </span>
+  );
+}
+
+function Avatar({
+  name,
+  count,
+  active,
+  idx,
+  status = "playing",
+}: {
+  name: string;
+  count: number;
+  active: boolean;
+  idx: number;
+  status?: SeatStatus;
+}) {
+  return (
+    <div className={`flex flex-col items-center gap-0.5 ${status === "out" ? "opacity-60 grayscale" : ""}`}>
+      <div
+        className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 border-gold flex items-center justify-center text-lg font-bold text-white ${AVATAR_COLORS[idx % 4]} ${active ? "animate-glow" : ""}`}
+      >
+        {name.slice(0, 1).toUpperCase()}
+        <span className="absolute -top-2 -right-2 min-w-6 h-6 px-1 rounded-full bg-gold text-maroon-dark text-sm font-bold flex items-center justify-center border-2 border-white">
+          {count}
+        </span>
+      </div>
+      <span className="text-sm font-semibold text-cyan-200 text-outline max-w-24 truncate">{name}</span>
+      <StatusBadge status={status} />
+    </div>
+  );
+}
+
+function Opponent({ opp, active, idx, vertical }: { opp: OpponentView; active: boolean; idx: number; vertical?: boolean }) {
+  const shown = Math.min(opp.count, vertical ? 6 : 8);
+  return (
+    <div className={`flex items-center gap-2 ${vertical ? "flex-col" : "flex-col-reverse sm:flex-row"}`}>
+      <div className={`flex ${vertical ? "flex-col -space-y-10" : "-space-x-6 sm:-space-x-5"}`}>
+        {Array.from({ length: shown }, (_, i) => (
+          <CardBack key={i} size="sm" />
+        ))}
+      </div>
+      <Avatar name={opp.name} count={opp.count} active={active} idx={idx} status={opp.status} />
+    </div>
+  );
+}
+
+interface Props {
+  view: GameView;
+  onPlay: (cardId: string, requestShape?: PlayShape) => void;
+  onDraw: () => void;
+  onLeave: () => void;
+  onNextRound: () => void;
+  busy?: boolean;
+  gameOverActions?: React.ReactNode;
+}
+
+export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, busy, gameOverActions }: Props) {
+  const [whotCard, setWhotCard] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const myTurn = view.turnPlayerId === view.you;
+  const playable = myTurn ? playableIds(view) : new Set<string>();
+  const nameOf = (id: string | null) => (id === view.you ? "You" : (view.players.find((p) => p.id === id)?.name ?? ""));
+  const opps = view.opponents;
+  const top = opps.length === 1 ? opps[0] : opps.length === 3 ? opps[1] : undefined;
+  const left = opps.length >= 2 ? opps[0] : undefined;
+  const right = opps.length === 2 ? opps[1] : opps.length === 3 ? opps[2] : undefined;
+  const idxOf = (id: string) => view.players.findIndex((p) => p.id === id);
+  const watching = view.youStatus !== "playing";
+
+  const clickCard = (id: string) => {
+    if (!playable.has(id) || busy) return;
+    const card = view.hand.find((c) => c.id === id)!;
+    if (card.shape === "whot") setWhotCard(id);
+    else onPlay(id);
+  };
+
+  const status = view.winnerId
+    ? `${nameOf(view.winnerId)} won!`
+    : view.roundOver
+      ? `Round ${view.round} over`
+      : myTurn
+        ? view.pending
+          ? `Pick ${view.pending.amount} or defend with a ${view.pending.number}`
+          : "Your turn"
+        : `${nameOf(view.turnPlayerId)}'s turn`;
+
+  return (
+    <div className="wood-table relative min-h-dvh w-full overflow-hidden flex flex-col">
+      <div className="absolute top-3 left-3 z-20">
+        <button
+          onClick={() => setConfirmLeave(true)}
+          className="w-12 h-12 rounded-full bg-gradient-to-b from-sky-400 to-sky-600 border-2 border-white shadow-lg flex flex-col items-center justify-center gap-1"
+          aria-label="Menu"
+        >
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="block w-5 h-0.5 bg-white rounded" />
+          ))}
+        </button>
+      </div>
+
+      <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1 text-right">
+        <span className="px-3 py-1 rounded-full bg-black/35 text-white text-xs sm:text-sm font-semibold border border-white/30">
+          Round {view.round} · {VARIANT_LABELS[view.variant]}
+        </span>
+        {view.eliminated.length > 0 && (
+          <span className="px-3 py-1 rounded-full bg-red-900/60 text-red-100 text-xs font-semibold max-w-56 truncate">
+            Out: {view.eliminated.map(nameOf).join(", ")}
+          </span>
+        )}
+      </div>
+
+      <div className="flex justify-center pt-3 min-h-28">
+        {top && <Opponent opp={top} active={view.turnPlayerId === top.id} idx={idxOf(top.id)} />}
+      </div>
+
+      <div className="flex-1 flex items-center justify-between px-2 sm:px-6">
+        <div className="w-20 flex justify-center">
+          {left && <Opponent opp={left} active={view.turnPlayerId === left.id} idx={idxOf(left.id)} vertical />}
+        </div>
+
+        <div className="flex flex-col items-center gap-3">
+          <div className="flex items-center gap-6 sm:gap-16">
+            <button
+              onClick={() => myTurn && !busy && onDraw()}
+              disabled={!myTurn || busy}
+              className={`relative transition ${myTurn ? "hover:-translate-y-1 cursor-pointer" : "cursor-default"}`}
+              aria-label="Draw from market"
+            >
+              <CardBack size="lg">
+                <span className="text-2xl sm:text-3xl font-bold text-gold text-outline">{view.marketCount}</span>
+              </CardBack>
+              {myTurn && (
+                <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold text-gold text-outline">
+                  {view.pending ? `Pick ${view.pending.amount}` : "Go market"}
+                </span>
+              )}
+            </button>
+            <div className="relative" key={view.top.id}>
+              <div className="animate-pop">
+                <CardFace card={view.top} size="lg" />
+              </div>
+              {view.requestedShape && (
+                <div className="absolute -top-3 -right-3 bg-gold text-maroon rounded-full p-1.5 border-2 border-white shadow animate-pop flex items-center gap-1">
+                  <ShapeIcon shape={view.requestedShape} className="w-6 h-6" />
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mt-4 text-center">
+            <p className="text-2xl sm:text-3xl font-bold text-white text-outline">{status}</p>
+            <p className="text-sm sm:text-base text-amber-100 text-outline min-h-6">
+              {view.message}
+              {view.requestedShape && !view.roundOver && ` · Needs ${view.requestedShape}`}
+            </p>
+          </div>
+        </div>
+
+        <div className="w-20 flex justify-center">
+          {right && <Opponent opp={right} active={view.turnPlayerId === right.id} idx={idxOf(right.id)} vertical />}
+        </div>
+      </div>
+
+      <div className="relative pb-4 pt-8 min-h-44">
+        <div className="absolute left-1/2 -translate-x-1/2 -top-4 z-10">
+          <Avatar name="Me" count={view.hand.length} active={myTurn} idx={idxOf(view.you)} status={view.youStatus} />
+        </div>
+        {watching && !view.roundOver && !view.winnerId ? (
+          <p className="pt-14 text-center text-lg font-semibold text-white text-outline">
+            {view.youStatus === "out" ? "You're out – watching the game" : "You checked up and you're safe – watching the round"}
+          </p>
+        ) : (
+          <div className="flex justify-center overflow-x-auto px-4 pt-6 pb-2">
+            <div className="flex -space-x-6 sm:-space-x-4">
+              {view.hand.map((c) => {
+                const ok = playable.has(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => clickCard(c.id)}
+                    title={CARD_LABELS[c.number]}
+                    className={`shrink-0 transition-transform duration-150 ${
+                      ok ? "-translate-y-3 hover:-translate-y-6 cursor-pointer" : myTurn ? "opacity-60 cursor-not-allowed" : "cursor-default"
+                    }`}
+                  >
+                    <div className={`rounded-lg ${ok ? "ring-4 ring-gold" : ""}`}>
+                      <CardFace card={c} size="md" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {whotCard && (
+        <Modal>
+          <h2 className="text-2xl font-bold mb-1">I need…</h2>
+          <p className="text-sm text-stone-600 mb-4">Pick the shape the next player must play</p>
+          <div className="grid grid-cols-5 gap-2">
+            {PLAY_SHAPES.map((s) => (
+              <button
+                key={s}
+                onClick={() => {
+                  onPlay(whotCard, s);
+                  setWhotCard(null);
+                }}
+                className="aspect-square rounded-xl bg-white border-2 border-maroon/30 hover:border-maroon hover:bg-maroon/5 p-2 text-maroon flex flex-col items-center gap-1"
+              >
+                <ShapeIcon shape={s} className="w-full h-full" />
+                <span className="text-[10px] font-semibold capitalize">{s}</span>
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setWhotCard(null)} className="mt-4 text-sm text-stone-500 underline">
+            Cancel
+          </button>
+        </Modal>
+      )}
+
+      {confirmLeave && (
+        <Modal>
+          <h2 className="text-2xl font-bold mb-1">Leave this game?</h2>
+          {!watching && !view.winnerId && <p className="text-sm text-stone-600 mb-4">Leaving counts as losing this round.</p>}
+          <div className="flex gap-3 justify-center mt-3">
+            <button onClick={() => setConfirmLeave(false)} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
+              Stay
+            </button>
+            <button onClick={onLeave} className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold">
+              Leave
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {view.roundOver && !view.winnerId && (
+        <RoundOver key={view.round} view={view} nameOf={nameOf} onNext={onNextRound} onLeave={() => setConfirmLeave(true)} />
+      )}
+
+      {view.winnerId && (
+        <Modal>
+          <h2 className="text-3xl font-bold mb-1">{view.winnerId === view.you ? "You won!" : `${nameOf(view.winnerId)} won`}</h2>
+          <p className="text-stone-600 mb-4">{view.message}</p>
+          <Standings view={view} nameOf={nameOf} />
+          <div className="flex flex-wrap gap-3 justify-center">{gameOverActions}</div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Scores({ view, nameOf }: { view: GameView; nameOf: (id: string | null) => string }) {
+  const r = view.roundOver!;
+  const rows = Object.entries(r.scores).sort((a, b) => b[1] - a[1]);
+  return (
+    <ul className="mb-4 text-left bg-stone-100 rounded-xl p-3 text-sm">
+      {r.checkedId && (
+        <li className="flex justify-between py-0.5 text-emerald-700 font-semibold">
+          <span>{nameOf(r.checkedId)}</span>
+          <span>checked up</span>
+        </li>
+      )}
+      {rows.map(([id, score]) => (
+        <li key={id} className={`flex justify-between py-0.5 ${id === r.loserId ? "text-red-700 font-bold" : ""}`}>
+          <span>
+            {nameOf(id)}
+            {id === r.loserId && " – OUT"}
+          </span>
+          <span className="font-bold">{score}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Standings({ view, nameOf }: { view: GameView; nameOf: (id: string | null) => string }) {
+  const order = [view.winnerId!, ...[...view.eliminated].reverse()];
+  return (
+    <>
+      {view.roundOver && Object.keys(view.roundOver.scores).length > 0 && <Scores view={view} nameOf={nameOf} />}
+      {order.length > 2 && (
+        <ol className="mb-4 text-left bg-amber-100 rounded-xl p-3 text-sm">
+          {order.map((id, i) => (
+            <li key={id} className="flex gap-2 py-0.5">
+              <span className="w-6 font-bold text-maroon">{i + 1}.</span>
+              <span className={i === 0 ? "font-bold" : ""}>{nameOf(id)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
+}
+
+function RoundOver({
+  view,
+  nameOf,
+  onNext,
+  onLeave,
+}: {
+  view: GameView;
+  nameOf: (id: string | null) => string;
+  onNext: () => void;
+  onLeave: () => void;
+}) {
+  const [left, setLeft] = useState(NEXT_ROUND_SECONDS);
+  const [hidden, setHidden] = useState(false);
+  const r = view.roundOver!;
+  const youLost = r.loserId === view.you;
+  const out = view.youStatus === "out";
+
+  const fireNext = useEffectEvent(() => onNext());
+
+  useEffect(() => {
+    const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    const go = setTimeout(fireNext, NEXT_ROUND_SECONDS * 1000);
+    return () => {
+      clearInterval(t);
+      clearTimeout(go);
+    };
+  }, []);
+
+  if (hidden) return null;
+
+  return (
+    <Modal>
+      <p className="text-sm font-semibold text-stone-500">Round {r.round}</p>
+      <h2 className="text-2xl font-bold mb-1">{youLost ? "You're out!" : r.loserId ? `${nameOf(r.loserId)} is out` : "Round over"}</h2>
+      <p className="text-stone-600 mb-4 text-sm">{view.message}</p>
+      {Object.keys(r.scores).length > 0 && <Scores view={view} nameOf={nameOf} />}
+      <p className="text-sm text-stone-600 mb-3">Next round starts in {left}s</p>
+      <div className="flex flex-wrap gap-3 justify-center">
+        {out ? (
+          <>
+            <button onClick={() => setHidden(true)} className="px-5 py-2 rounded-xl bg-sky-500 text-white font-semibold">
+              Keep watching
+            </button>
+            <button onClick={onLeave} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
+              Leave
+            </button>
+          </>
+        ) : (
+          <button onClick={onNext} className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold">
+            Start next round
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function Modal({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+      <div className="animate-pop bg-amber-50 text-stone-900 rounded-2xl shadow-2xl p-6 w-full max-w-sm text-center max-h-[90dvh] overflow-y-auto">
+        {children}
+      </div>
+    </div>
+  );
+}

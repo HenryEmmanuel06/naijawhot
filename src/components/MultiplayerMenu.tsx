@@ -1,0 +1,90 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Credentials } from "@/lib/rooms";
+import { api, saveCreds, usePlayerName } from "@/lib/storage";
+import type { Variant } from "@/lib/whot/types";
+import { btn, Choice, NameInput, Panel, VariantChoice } from "./Shell";
+
+export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: string }) {
+  const router = useRouter();
+  const [name, setName] = usePlayerName();
+  const [tab, setTab] = useState<"create" | "join">(initialCode ? "join" : "create");
+  const [players, setPlayers] = useState(2);
+  const [variant, setVariant] = useState<Variant>("check");
+  const [code, setCode] = useState(initialCode);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const go = async (url: string, body: object) => {
+    setBusy(true);
+    setError("");
+    try {
+      const c = await api<Credentials>(url, { name: name || "Player", ...body });
+      saveCreds(c.code, { playerId: c.playerId, token: c.token });
+      router.push(`/room/${c.code}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const cleanCode = code.trim().toUpperCase();
+
+  return (
+    <Panel>
+      <div className="grid grid-cols-2 bg-stone-200 rounded-2xl p-1">
+        {(["create", "join"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`py-2 rounded-xl font-bold capitalize transition ${tab === t ? "bg-white shadow text-maroon" : "text-stone-600"}`}
+          >
+            {t === "create" ? "Create game" : "Join game"}
+          </button>
+        ))}
+      </div>
+      <NameInput value={name} onChange={setName} />
+      {tab === "create" ? (
+        <>
+          <Choice
+            label="Number of players"
+            value={players}
+            onChange={setPlayers}
+            options={[
+              { value: 2, label: "2 Players" },
+              { value: 3, label: "3 Players" },
+              { value: 4, label: "4 Players" },
+            ]}
+          />
+          <VariantChoice value={variant} onChange={setVariant} tournament={players > 2} />
+          <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant })} className={btn.primary}>
+            {busy ? "Creating…" : "Create & get code"}
+          </button>
+        </>
+      ) : (
+        <>
+          <label className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-stone-600">Game code</span>
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              maxLength={6}
+              placeholder="ABC123"
+              className="px-4 py-3 rounded-xl border-2 border-stone-300 focus:border-maroon outline-none text-2xl tracking-[0.4em] text-center font-bold uppercase bg-white"
+            />
+          </label>
+          <button
+            disabled={busy || cleanCode.length !== 6}
+            onClick={() => go(`/api/rooms/${cleanCode}/join`, {})}
+            className={btn.sky}
+          >
+            {busy ? "Joining…" : "Join game"}
+          </button>
+        </>
+      )}
+      {error && <p className="text-red-700 text-sm text-center">{error}</p>}
+    </Panel>
+  );
+}

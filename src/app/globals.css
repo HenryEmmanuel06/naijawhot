@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+:root {
+  --background: #3b1f0e;
+  --foreground: #fff8ec;
+  --color-maroon: #8a1c1f;
+  --color-wood: #a0612f;
+  --color-gold: #f5c518;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-maroon: var(--color-maroon);
+  --color-maroon-dark: #5e1013;
+  --color-wood: var(--color-wood);
+  --color-gold: var(--color-gold);
+  --font-sans: var(--font-fredoka);
+  --animate-pop: pop 0.25s ease-out;
+  --animate-glow: glow 1.4s ease-in-out infinite;
+
+  @keyframes pop {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+
+  @keyframes glow {
+    0%,
+    100% {
+      box-shadow: 0 0 0 3px #f5c518, 0 0 12px 2px rgba(245, 197, 24, 0.6);
+    }
+    50% {
+      box-shadow: 0 0 0 3px #f5c518, 0 0 24px 6px rgba(245, 197, 24, 0.9);
+    }
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.wood-table {
+  background-color: #a0612f;
+  background-image:
+    radial-gradient(ellipse at center, rgba(255, 210, 150, 0.25), transparent 70%),
+    repeating-linear-gradient(
+      92deg,
+      rgba(70, 30, 5, 0.18) 0px,
+      rgba(70, 30, 5, 0.18) 2px,
+      transparent 2px,
+      transparent 9px
+    ),
+    repeating-linear-gradient(
+      88deg,
+      rgba(255, 220, 170, 0.08) 0px,
+      rgba(255, 220, 170, 0.08) 1px,
+      transparent 1px,
+      transparent 23px
+    ),
+    linear-gradient(180deg, #b06b35, #8e5126);
+}
+
+.text-outline {
+  text-shadow:
+    0 2px 0 #3b1f0e,
+    0 0 6px rgba(0, 0, 0, 0.5);
+}

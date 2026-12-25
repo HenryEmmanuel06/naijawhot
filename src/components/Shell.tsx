@@ -1,0 +1,128 @@
+import Link from "next/link";
+import { VARIANT_LABELS, type Variant } from "@/lib/whot/types";
+import { CardFace } from "./Card";
+
+export function Logo() {
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="flex -space-x-8">
+        {[
+          { id: "a", shape: "circle", number: 7 },
+          { id: "b", shape: "whot", number: 20 },
+          { id: "c", shape: "star", number: 5 },
+        ].map((c, i) => (
+          <div key={c.id} style={{ transform: `rotate(${(i - 1) * 14}deg) translateY(${i === 1 ? -8 : 0}px)` }}>
+            <CardFace card={c as Parameters<typeof CardFace>[0]["card"]} size="md" />
+          </div>
+        ))}
+      </div>
+      <h1 className="text-5xl sm:text-6xl font-bold text-white text-outline tracking-tight">
+        Naija <span className="text-gold">Whot</span>
+      </h1>
+    </div>
+  );
+}
+
+export function Screen({ children, back }: { children: React.ReactNode; back?: boolean }) {
+  return (
+    <main className="wood-table min-h-dvh w-full flex flex-col items-center justify-center p-4 gap-8 relative">
+      {back && (
+        <Link
+          href="/"
+          className="absolute top-4 left-4 px-4 py-2 rounded-full bg-black/30 text-white font-semibold border border-white/30 hover:bg-black/40"
+        >
+          ← Home
+        </Link>
+      )}
+      {children}
+    </main>
+  );
+}
+
+export function Panel({ children }: { children: React.ReactNode }) {
+  return <div className="w-full max-w-md bg-amber-50/95 text-stone-900 rounded-3xl shadow-2xl p-6 flex flex-col gap-4">{children}</div>;
+}
+
+export const btn = {
+  primary:
+    "w-full py-3.5 rounded-2xl bg-maroon text-white text-lg font-bold shadow-[0_4px_0_#5e1013] active:translate-y-1 active:shadow-none disabled:opacity-50 transition",
+  gold: "w-full py-3.5 rounded-2xl bg-gold text-maroon-dark text-lg font-bold shadow-[0_4px_0_#b38f0e] active:translate-y-1 active:shadow-none disabled:opacity-50 transition",
+  sky: "w-full py-3.5 rounded-2xl bg-sky-500 text-white text-lg font-bold shadow-[0_4px_0_#0369a1] active:translate-y-1 active:shadow-none disabled:opacity-50 transition",
+  ghost: "w-full py-3 rounded-2xl bg-stone-200 text-stone-800 font-semibold hover:bg-stone-300 transition",
+};
+
+export function NameInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-sm font-semibold text-stone-600">Your name</span>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        maxLength={16}
+        placeholder="Enter your name"
+        className="px-4 py-3 rounded-xl border-2 border-stone-300 focus:border-maroon outline-none text-lg bg-white"
+      />
+    </label>
+  );
+}
+
+const VARIANT_HELP: Record<Variant, string> = {
+  check: "When someone checks up, everyone else counts their cards – the highest count is out.",
+  highest: "Players who check up are safe. When the market finishes, the highest count is out.",
+};
+
+export function VariantChoice({
+  value,
+  onChange,
+  tournament,
+}: {
+  value: Variant;
+  onChange: (v: Variant) => void;
+  tournament: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Choice
+        label="Game mode"
+        value={value}
+        onChange={onChange}
+        options={(Object.keys(VARIANT_LABELS) as Variant[]).map((v) => ({ value: v, label: VARIANT_LABELS[v] }))}
+      />
+      <p className="text-xs text-stone-600">
+        {VARIANT_HELP[value]}
+        {tournament && " Players who are out keep watching, and rounds continue until one winner is left."}
+      </p>
+    </div>
+  );
+}
+
+export function Choice<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-semibold text-stone-600">{label}</span>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            onClick={() => onChange(o.value)}
+            className={`py-3 rounded-xl font-bold border-2 transition ${
+              o.value === value ? "bg-maroon text-white border-maroon" : "bg-white border-stone-300 text-stone-700 hover:border-maroon"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
