@@ -304,6 +304,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [bid, setBid] = useState("");
   const [tradeOpen, setTradeOpen] = useState(false);
   const [inspect, setInspect] = useState<number | null>(null);
+  const [collection, setCollection] = useState(false);
   const [tradeTo, setTradeTo] = useState("");
   const [giveCash, setGiveCash] = useState("");
   const [takeCash, setTakeCash] = useState("");
@@ -535,8 +536,13 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 )}
                 <CellBody sp={SPACES[i]} i={i} side={side} />
                 {view.mortgaged[i] && (
-                  <span className="absolute top-0 right-0 bg-stone-600 text-white font-bold px-0.5 rounded-bl" style={{ fontSize: "calc(var(--cell) * 0.14)" }}>
-                    M
+                  <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <span
+                      className="bg-stone-700/90 text-white font-black tracking-wide px-[4%] py-[1%] rounded-sm shadow"
+                      style={{ fontSize: "calc(var(--cell) * 0.15)", transform: "rotate(-22deg)" }}
+                    >
+                      MORTGAGED
+                    </span>
                   </span>
                 )}
                 {oid && (
@@ -733,6 +739,11 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           {myTurn && buildable.size > 0 && (
             <span className="px-4 py-2 rounded-full bg-emerald-500/90 text-white font-semibold text-sm self-center">You can build – tap a highlighted property</span>
           )}
+          {me && !me.out && SPACES.some((_, i) => view.owners[i] === view.you) && (
+            <button onClick={() => setCollection(true)} className="px-5 py-3 rounded-2xl bg-amber-600 text-white font-bold">
+              My deeds
+            </button>
+          )}
           {myTurn && !trade && view.players.some((p) => p.id !== view.you && !p.out) && (
             <button onClick={() => { setTradeTo(view.players.find((p) => p.id !== view.you && !p.out)!.id); setGiveSet(new Set()); setTakeSet(new Set()); setGiveCash(""); setTakeCash(""); setGiveJail(false); setTakeJail(false); setTradeOpen(true); }} className="px-5 py-3 rounded-2xl bg-indigo-500 text-white font-bold">
               Trade
@@ -752,6 +763,39 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
       {watching && !view.winnerId && view.phase !== "auction" && <p className="text-sm text-amber-100 text-outline">You are watching this game</p>}
 
       {extras}
+
+      {collection && (
+        <Modal>
+          <h2 className="text-2xl font-bold mb-3">Your deeds</h2>
+          <div className="grid grid-cols-3 gap-2 max-h-[60vh] overflow-y-auto">
+            {SPACES.map((sp, i) => ({ sp, i }))
+              .filter(({ i }) => view.owners[i] === view.you)
+              .map(({ sp, i }) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    setCollection(false);
+                    setInspect(i);
+                  }}
+                  className="relative rounded-lg border-2 border-stone-300 bg-white overflow-hidden text-left"
+                >
+                  <div className="h-3" style={{ background: view.mortgaged[i] ? "#78716c" : sp.group ? GROUP_HEX[sp.group] : "#44403c" }} />
+                  <div className="p-1.5">
+                    <p className="text-[11px] font-bold leading-tight uppercase">{sp.name}</p>
+                    <p className="text-[10px] text-stone-500">
+                      {view.mortgaged[i] ? "MORTGAGED" : view.shops[i] >= 5 ? "Hotel" : view.shops[i] > 0 ? `${view.shops[i]} house${view.shops[i] > 1 ? "s" : ""}` : `₦${sp.price}`}
+                    </p>
+                  </div>
+                  {view.mortgaged[i] && <div className="absolute inset-0 bg-stone-500/45" />}
+                </button>
+              ))}
+          </div>
+          <p className="text-xs text-stone-500 mt-2 text-center">Tap a card to see its deed – build, sell or mortgage there</p>
+          <button onClick={() => setCollection(false)} className="mt-2 w-full py-2 rounded-xl bg-stone-200 font-semibold text-sm">
+            Close
+          </button>
+        </Modal>
+      )}
 
       {inspect != null && IS_BUYABLE_IDX(inspect) && (
         <Modal>
