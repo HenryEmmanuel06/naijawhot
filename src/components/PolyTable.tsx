@@ -11,7 +11,57 @@ import { Modal, WifiOff } from "./GameTable";
 import { THEME_CLASS } from "./Shell";
 
 const TOKEN_HEX = ["#e11d48", "#0284c7", "#059669", "#7c3aed"];
-const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+const PIPS: Record<number, [number, number][]> = {
+  1: [[50, 50]],
+  2: [
+    [27, 27],
+    [73, 73],
+  ],
+  3: [
+    [24, 24],
+    [50, 50],
+    [76, 76],
+  ],
+  4: [
+    [30, 30],
+    [70, 30],
+    [30, 70],
+    [70, 70],
+  ],
+  5: [
+    [27, 27],
+    [73, 27],
+    [50, 50],
+    [27, 73],
+    [73, 73],
+  ],
+  6: [
+    [30, 24],
+    [30, 50],
+    [30, 76],
+    [70, 24],
+    [70, 50],
+    [70, 76],
+  ],
+};
+
+/** A real pip die, not a Unicode glyph. */
+function Dice({ v, size }: { v: number; size: number }) {
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size} style={{ filter: "drop-shadow(0 3px 3px rgba(0,0,0,.4))" }}>
+      <defs>
+        <linearGradient id="die" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#e7e5e4" />
+        </linearGradient>
+      </defs>
+      <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#die)" stroke="#a8a29e" strokeWidth="3" />
+      {(PIPS[v] ?? []).map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r="10" fill="#1c1917" />
+      ))}
+    </svg>
+  );
+}
 
 /** Player pieces, like the classic tokens: danfo bus, fila cap, agama lizard, boot. */
 function Piece({ kind, color, size }: { kind: number; color: string; size: number }) {
@@ -100,23 +150,33 @@ function CellBody({ sp, i, side }: { sp: Space; i: number; side: "b" | "l" | "t"
         <span className="font-bold text-[#e8342e] leading-none" style={{ fontSize: "calc(var(--cell) * 0.34)" }}>
           ←
         </span>
-        <span className="font-bold text-stone-700 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.115)" }}>
-          COLLECT ₦200
+        <span className="font-bold text-stone-700 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.11)" }}>
+          COLLECT ₦200 SALARY
+        </span>
+        <span className="font-bold text-stone-700 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.11)" }}>
+          AS YOU PASS
         </span>
       </div>
     );
   if (i === 7)
     return (
-      <div className="flex-1 flex flex-col items-center justify-center text-center" style={wrap}>
-        <span className="font-black text-stone-800 tracking-wide leading-none" style={{ fontSize: "calc(var(--cell) * 0.16)" }}>
-          JUST
-        </span>
-        <span className="font-black text-stone-800 tracking-wide leading-none" style={{ fontSize: "calc(var(--cell) * 0.16)" }}>
-          VISITING
-        </span>
-        <span className="mt-1 font-bold text-stone-700 border-y-2 border-stone-700 px-1" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
-          KIRIKIRI
-        </span>
+      <div className="flex-1 flex items-center justify-center p-[4%]" style={wrap}>
+        {/* The real board's jail corner: an orange cell with bars. */}
+        <div className="w-full h-full grid grid-rows-[1fr_auto]">
+          <div className="relative rounded-sm bg-[#f7922c] border-2 border-[#9a4d00] overflow-hidden flex items-center justify-center">
+            <div className="absolute inset-0 flex justify-evenly">
+              {Array.from({ length: 5 }, (_, n) => (
+                <span key={n} className="h-full bg-[#9a4d00]" style={{ width: "calc(var(--cell) * 0.05)" }} />
+              ))}
+            </div>
+            <span className="relative font-black text-white tracking-tight text-outline" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
+              IN KIRIKIRI
+            </span>
+          </div>
+          <span className="text-center font-black text-stone-800 leading-tight pt-[2%]" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
+            JUST VISITING
+          </span>
+        </div>
       </div>
     );
   if (i === 14)
@@ -150,14 +210,39 @@ function CellBody({ sp, i, side }: { sp: Space; i: number; side: "b" | "l" | "t"
   return (
     <div className="flex-1 flex flex-col items-center justify-center text-center leading-tight overflow-hidden" style={wrap}>
       {sp.kind === "surprise" && (
-        <span className="font-black text-[#f7922c] leading-none" style={{ fontSize: iconSize, textShadow: "0 1px 0 #b45309" }}>
+        <span
+          className="font-black leading-none"
+          style={{
+            fontSize: "calc(var(--cell) * 0.52)",
+            color: "#f7922c",
+            WebkitTextStroke: "1px #b45309",
+            textShadow: "0 2px 0 rgba(0,0,0,.12)",
+          }}
+        >
           ?
         </span>
       )}
       {sp.kind === "blessing" && (
-        <span className="font-black text-[#2f7fc1] leading-none" style={{ fontSize: iconSize, textShadow: "0 1px 0 #174a6e" }}>
-          ★
-        </span>
+        <svg viewBox="0 0 48 36" style={{ width: iconSize, height: iconSize }}>
+          {/* Community chest: blue treasure chest with a gold latch. */}
+          <rect x="4" y="10" width="40" height="22" rx="4" fill="#2f7fc1" stroke="#174a6e" strokeWidth="2" />
+          <path d="M4 18 Q4 6 24 6 Q44 6 44 18" fill="#4da3e8" stroke="#174a6e" strokeWidth="2" />
+          <rect x="20" y="14" width="8" height="10" rx="2" fill="#fbbf24" stroke="#92610a" strokeWidth="1.5" />
+        </svg>
+      )}
+      {sp.kind === "tax" && sp.name === "NEPA Bill" && (
+        <svg viewBox="0 0 24 30" style={{ width: iconSize, height: iconSize }}>
+          <circle cx="12" cy="11" r="8" fill="#fde047" stroke="#a16207" strokeWidth="1.5" />
+          <rect x="9" y="18" width="6" height="3" rx="1" fill="#a8a29e" />
+          <rect x="9.5" y="21" width="5" height="2.5" rx="1" fill="#a8a29e" />
+          <path d="M9 8 Q12 4 15 8" fill="none" stroke="#a16207" strokeWidth="1.5" />
+        </svg>
+      )}
+      {sp.kind === "tax" && sp.name !== "NEPA Bill" && (
+        <svg viewBox="0 0 24 24" style={{ width: iconSize, height: iconSize }}>
+          <path d="M12 2 L21 12 L12 22 L3 12 Z" fill="#fde68a" stroke="#b45309" strokeWidth="1.5" />
+          <text x="12" y="16" textAnchor="middle" fontSize="12" fontWeight="900" fill="#b45309">₦</text>
+        </svg>
       )}
       <span className="font-bold text-stone-800 uppercase w-full" style={{ fontSize: nameSize, overflowWrap: "break-word", lineHeight: 1.1 }}>
         {sp.name}
@@ -381,41 +466,64 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               >
                 NAIJA&nbsp;POLY
               </span>
-              {/* Decorative card decks like the real board's centre squares */}
-              <span
-                className="absolute rounded-lg border-2 border-dashed border-[#2f7fc1]/60 bg-[#e8f2fb] flex items-center justify-center"
-                style={{ width: "calc(var(--board) * 0.11)", height: "calc(var(--board) * 0.11)", top: "14%", left: "14%", transform: "rotate(28deg)" }}
-              >
-                <span className="font-black text-[#2f7fc1]" style={{ fontSize: "calc(var(--board) * 0.05)" }}>★</span>
+              {/* Card decks drawn on the board like the real centre squares */}
+              <span className="absolute" style={{ top: "13%", left: "15%", transform: "rotate(30deg)" }}>
+                <span
+                  className="block rounded-md bg-white border border-stone-400"
+                  style={{ width: "calc(var(--board) * 0.13)", height: "calc(var(--board) * 0.13)", transform: "translate(4px,4px)" }}
+                />
+                <span
+                  className="absolute inset-0 rounded-md bg-[#2f7fc1] border-2 border-white shadow-md flex flex-col items-center justify-center"
+                >
+                  <svg viewBox="0 0 48 36" style={{ width: "60%", height: "60%" }}>
+                    <rect x="4" y="10" width="40" height="22" rx="4" fill="#e8f2fb" />
+                    <path d="M4 18 Q4 6 24 6 Q44 6 44 18" fill="#ffffff" />
+                    <rect x="20" y="14" width="8" height="10" rx="2" fill="#fbbf24" />
+                  </svg>
+                  <span className="font-black text-white tracking-tight" style={{ fontSize: "calc(var(--board) * 0.018)" }}>
+                    CHEST
+                  </span>
+                </span>
               </span>
-              <span
-                className="absolute rounded-lg border-2 border-dashed border-[#f7922c]/70 bg-[#fdeeda] flex items-center justify-center"
-                style={{ width: "calc(var(--board) * 0.11)", height: "calc(var(--board) * 0.11)", bottom: "22%", right: "14%", transform: "rotate(-30deg)" }}
-              >
-                <span className="font-black text-[#f7922c]" style={{ fontSize: "calc(var(--board) * 0.05)" }}>?</span>
+              <span className="absolute" style={{ bottom: "20%", right: "15%", transform: "rotate(-32deg)" }}>
+                <span
+                  className="block rounded-md bg-white border border-stone-400"
+                  style={{ width: "calc(var(--board) * 0.13)", height: "calc(var(--board) * 0.13)", transform: "translate(4px,4px)" }}
+                />
+                <span
+                  className="absolute inset-0 rounded-md bg-[#f7922c] border-2 border-white shadow-md flex items-center justify-center"
+                >
+                  <span className="font-black text-white" style={{ fontSize: "calc(var(--board) * 0.08)", textShadow: "0 2px 0 rgba(0,0,0,.25)" }}>
+                    ?
+                  </span>
+                </span>
               </span>
             </div>
             <div className="relative flex flex-col items-center gap-1.5">
               {view.dice && (
-                <div className="flex gap-2 text-stone-800" style={{ fontSize: "calc(var(--board) * 0.085)", lineHeight: 1 }}>
-                  <span>{DICE_FACES[view.dice[0]]}</span>
-                  <span>{DICE_FACES[view.dice[1]]}</span>
+                <div className="flex gap-3">
+                  <Dice v={view.dice[0]} size={46} />
+                  <Dice v={view.dice[1]} size={46} />
                 </div>
               )}
               {view.card && (
                 <p className={`text-center font-bold rounded-lg px-2 py-1 ${view.card.deck === "surprise" ? "bg-orange-100 text-orange-800" : "bg-amber-100 text-amber-800"}`} style={{ fontSize: "calc(var(--board) * 0.026)" }}>
-                  {view.card.deck === "surprise" ? "SURPRISE" : "BLESSING"}: {view.card.text}
+                  {view.card.deck === "surprise" ? "CHANCE" : "COMMUNITY CHEST"}: {view.card.text}
                 </p>
               )}
             </div>
-            <div className="absolute bottom-2 inset-x-2 flex flex-col items-center gap-0.5 overflow-hidden" style={{ fontSize: "calc(var(--board) * 0.023)" }}>
-              {view.log.slice(-4).map((line, i) => (
-                <p key={`${view.seq}-${i}`} className={`text-center ${i === view.log.slice(-4).length - 1 ? "font-semibold text-stone-800" : "text-stone-500"}`}>
-                  {line}
-                </p>
-              ))}
-            </div>
           </div>
+        </div>
+      </div>
+
+      {/* Game log lives under the board, not on it. */}
+      <div className="w-full max-w-3xl px-3">
+        <div className="bg-black/30 rounded-xl px-3 py-1.5 flex flex-col gap-0.5 max-h-20 overflow-hidden">
+          {view.log.slice(-3).map((line, i) => (
+            <p key={`${view.seq}-${i}`} className={`text-xs text-center ${i === view.log.slice(-3).length - 1 ? "font-semibold text-amber-100" : "text-amber-100/60"}`}>
+              {line}
+            </p>
+          ))}
         </div>
       </div>
 
