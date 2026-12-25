@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { choosePolyAction } from "@/lib/poly/bot";
-import { applyPolyAction, currentPolyPlayer, newPolyGame, toPolyView } from "@/lib/poly/engine";
+import { choosePolyAction, polyActor } from "@/lib/poly/bot";
+import { applyPolyAction, newPolyGame, toPolyView } from "@/lib/poly/engine";
 import type { PolyAction, PolyState } from "@/lib/poly/types";
 import { usePlayerName } from "@/lib/storage";
 import type { TableTheme } from "@/lib/whot/types";
@@ -31,11 +31,11 @@ export default function PolyComputer() {
       ),
     );
 
-  // Bot turns: each step (roll, buy/skip, end) is one action with a small delay.
+  // Bot steps: each action (roll, buy/skip, bid/fold, build, end) is one action with a small delay.
   useEffect(() => {
-    if (!game || game.winnerId || !currentPolyPlayer(game).isBot) return;
+    if (!game || game.winnerId || !polyActor(game).isBot) return;
     const t = setTimeout(() => {
-      setGame((g) => (g && !g.winnerId && currentPolyPlayer(g).isBot ? applyPolyAction(g, currentPolyPlayer(g).id, choosePolyAction(g)) : g));
+      setGame((g) => (g && !g.winnerId && polyActor(g).isBot ? applyPolyAction(g, polyActor(g).id, choosePolyAction(g)) : g));
     }, 800);
     return () => clearTimeout(t);
   }, [game]);

@@ -59,6 +59,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
   const roomRef = useRef<RoomView | null>(null);
   const inFlight = useRef(0);
   const [chat, setChat] = useState<ChatMsg | null>(null);
+  const [chatLog, setChatLog] = useState<ChatMsg[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatText, setChatText] = useState("");
   const chatKey = useRef(0);
@@ -129,7 +130,11 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
       .on("broadcast", { event: "update" }, ({ payload }) => onRemoteUpdate(payload as PublicUpdate | undefined))
       .on("broadcast", { event: "chat" }, ({ payload }) => {
         const m = payload as ChatMsg;
-        if (m?.text) setChat({ name: String(m.name).slice(0, 16), text: String(m.text).slice(0, 60), key: ++chatKey.current });
+        if (m?.text) {
+          const msg = { name: String(m.name).slice(0, 16), text: String(m.text).slice(0, 60), key: ++chatKey.current };
+          setChat(msg);
+          setChatLog((l) => [...l.slice(-29), msg]);
+        }
       })
       .subscribe();
     channelRef.current = channel;
@@ -203,10 +208,12 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     return () => clearInterval(t);
   }, []);
 
-  const sendChat = (text: string) => {
+  const sendChat = (text: string, keepOpen = false) => {
     const name = roomRef.current?.players.find((p) => p.id === playerId)?.name ?? "Player";
-    setChat({ name, text, key: ++chatKey.current });
-    setChatOpen(false);
+    const msg = { name, text, key: ++chatKey.current };
+    setChat(msg);
+    setChatLog((l) => [...l.slice(-29), msg]);
+    if (!keepOpen) setChatOpen(false);
     channelRef.current?.send({ type: "broadcast", event: "chat", payload: { name, text } });
   };
 
@@ -252,14 +259,26 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         {chat && <ChatToast key={chat.key} msg={chat} />}
         {chatOpen && (
               <Modal>
-                <h2 className="text-2xl font-bold mb-4">Quick chat</h2>
+                <h2 className="text-2xl font-bold mb-3">Chat</h2>
+                <div className="max-h-44 overflow-y-auto flex flex-col gap-1.5 mb-3 rounded-xl bg-white p-2.5 border border-stone-200 text-left">
+                  {chatLog.length === 0 ? (
+                    <p className="text-sm text-stone-400 text-center py-4">No messages yet – say something!</p>
+                  ) : (
+                    chatLog.map((m) => (
+                      <p key={m.key} className="text-sm">
+                        <span className="font-bold text-emerald-700">{m.name}: </span>
+                        {m.text}
+                      </p>
+                    ))
+                  )}
+                </div>
                 <form
-                  className="flex gap-2 mb-4"
+                  className="flex gap-2 mb-3"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const text = chatText.trim().slice(0, 60);
                     if (text) {
-                      sendChat(text);
+                      sendChat(text, true);
                       setChatText("");
                     }
                   }}
@@ -319,7 +338,8 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
           busy={busy}
           error={error}
           onAction={(action: PolyAction) => {
-            if (inFlight.current > 0 || room.poly!.turnPlayerId !== room.you) return;
+            const ok = room.poly!.turnPlayerId === room.you || room.poly!.auction?.nextId === room.you;
+            if (inFlight.current > 0 || !ok) return;
             void send("action", { action });
           }}
           onLeave={() => leave()}

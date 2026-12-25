@@ -8,6 +8,7 @@ export const START_CASH = 1500;
 export const GO_AMOUNT = 200;
 export const JAIL_FINE = 50;
 export const MAX_JAIL_TURNS = 3;
+export const MIN_BID = 10;
 /** The game ends when the leading player completes this many laps; richest player wins. */
 export const LAST_STOP = 10;
 
@@ -28,10 +29,13 @@ export function newPolyGame(players: PolyPlayerInfo[], theme: TableTheme = "wood
     players: players.map((p) => ({ ...p, pos: GO, cash: START_CASH, inJail: false, jailTurns: 0, jailFree: 0, out: false, laps: 0 })),
     owners: SPACES.map(() => null),
     shops: SPACES.map(() => 0),
+    mortgaged: SPACES.map(() => false),
     turn: 0,
     phase: "roll",
     dice: null,
     pendingBuy: null,
+    auction: null,
+    doubles: 0,
     card: null,
     surpriseDeck: shuffle(SURPRISE.map((_, i) => i)),
     blessingDeck: shuffle(BLESSING.map((_, i) => i)),
@@ -48,23 +52,45 @@ export const ownsGroup = (s: { owners: (string | null)[] }, spaceIndex: number, 
   return !!group && GROUPS[group].every((i) => s.owners[i] === ownerId);
 };
 
+/** Spaces in the same colour group as `spaceIndex`. */
+const groupOf = (spaceIndex: number) => GROUPS[SPACES[spaceIndex].group ?? "brown"];
+
 /**
  * Rent for a space: base × shop multiplier, or ×2 when the owner holds the
- * full colour set with no shops yet – like the real game.
+ * full colour set with no shops yet. Mortgaged properties earn nothing.
  */
-export const rentOf = (s: { owners: (string | null)[]; shops?: number[] }, spaceIndex: number) => {
+export const rentOf = (s: { owners: (string | null)[]; shops?: number[]; mortgaged?: boolean[] }, spaceIndex: number) => {
   const sp = SPACES[spaceIndex];
-  if (sp.kind !== "property") return 0;
+  if (sp.kind !== "property" || s.mortgaged?.[spaceIndex]) return 0;
   const shops = s.shops?.[spaceIndex] ?? 0;
   if (shops > 0) return (sp.rent ?? 0) * SHOP_RENT[shops];
   return (sp.rent ?? 0) * (ownsGroup(s, spaceIndex, s.owners[spaceIndex] ?? "") ? 2 : 1);
 };
 
-/** Can this player build a shop on `spaceIndex` right now? */
-export const canBuild = (s: { owners: (string | null)[]; shops: number[] }, playerId: string, spaceIndex: number) => {
+/**
+ * Can this player build a shop on `spaceIndex`? Requires the full colour set,
+ * nothing in the set mortgaged, and even building across the group.
+ */
+export const canBuild = (s: { owners: (string | null)[]; shops: number[]; mortgaged?: boolean[] }, playerId: string, spaceIndex: number) => {
   const sp = SPACES[spaceIndex];
-  return sp.kind === "property" && s.owners[spaceIndex] === playerId && s.shops[spaceIndex] < MAX_SHOPS && ownsGroup(s, spaceIndex, playerId);
+  if (sp.kind !== "property" || s.owners[spaceIndex] !== playerId || s.shops[spaceIndex] >= MAX_SHOPS) return false;
+  if (!ownsGroup(s, spaceIndex, playerId)) return false;
+  const group = groupOf(spaceIndex);
+  if (group.some((i) => s.mortgaged?.[i])) return false;
+  return s.shops[spaceIndex] === Math.min(...group.map((i) => s.shops[i]));
 };
+
+/** Cash + property (half price when mortgaged) + shops – decides the lap-limit winner. */
+export const worthOf = (s: PolyState, id: string) =>
+  (s.players.find((p) => p.id === id)?.cash ?? 0) +
+  SPACES.reduce(
+    (t, sp, i) =>
+      t +
+      (s.owners[i] === id
+        ? (s.mortgaged[i] ? Math.floor((sp.price ?? 0) / 2) : (sp.price ?? 0)) + s.shops[i] * (SHOP_COST[sp.group ?? "brown"] ?? 0)
+        : 0),
+    0,
+  );
 
 const log = (s: PolyState, msg: string) => {
   s.log.push(msg);
@@ -72,11 +98,6 @@ const log = (s: PolyState, msg: string) => {
 };
 
 const active = (s: PolyState) => s.players.filter((p) => !p.out);
-
-/** Cash + property + shops – decides the winner when the lap limit hits. */
-export const worthOf = (s: PolyState, id: string) =>
-  (s.players.find((p) => p.id === id)?.cash ?? 0) +
-  SPACES.reduce((t, sp, i) => t + (s.owners[i] === id ? (sp.price ?? 0) + s.shops[i] * (SHOP_COST[sp.group ?? "brown"] ?? 0) : 0), 0);
 
 function checkWinner(s: PolyState) {
   const alive = active(s);
@@ -95,13 +116,17 @@ function checkWinner(s: PolyState) {
   }
 }
 
-function bankrupt(s: PolyState, p: PolyPlayer) {
+/** Player goes bust. A debt to another player hands them the properties; a debt to the bank returns them unowned. */
+function bankrupt(s: PolyState, p: PolyPlayer, creditorId?: string) {
   p.out = true;
   p.inJail = false;
   p.cash = 0;
   s.owners = s.owners.map((o, i) => {
-    if (o === p.id) s.shops[i] = 0;
-    return o === p.id ? null : o;
+    if (o !== p.id) return o;
+    if (creditorId) return creditorId;
+    s.shops[i] = 0;
+    s.mortgaged[i] = false;
+    return null;
   });
   log(s, `${p.name} is bankrupt – out of the game!`);
 }
@@ -112,7 +137,7 @@ function charge(s: PolyState, p: PolyPlayer, amount: number, to?: string) {
   const creditor = to ? s.players.find((x) => x.id === to) : undefined;
   if (creditor) creditor.cash += amount;
   log(s, `${p.name} paid ₦${amount}${creditor ? ` to ${creditor.name}` : ""}`);
-  if (p.cash < 0) bankrupt(s, p);
+  if (p.cash < 0) bankrupt(s, p, to);
 }
 
 function sendToJail(s: PolyState, p: PolyPlayer) {
@@ -186,7 +211,7 @@ function resolveLanding(s: PolyState, p: PolyPlayer) {
       if (!owner) {
         s.phase = "buy";
         s.pendingBuy = p.pos;
-      } else if (owner !== p.id) {
+      } else if (owner !== p.id && !s.mortgaged[p.pos]) {
         charge(s, p, rentOf(s, p.pos), owner);
       }
       return;
@@ -200,47 +225,119 @@ function nextTurn(s: PolyState) {
   } while (s.players[s.turn].out);
   s.phase = "roll";
   s.pendingBuy = null;
+  s.doubles = 0;
+}
+
+function startAuction(s: PolyState, space: number) {
+  s.phase = "auction";
+  s.pendingBuy = null;
+  s.auction = { space, highBid: 0, highBidder: null, passed: [], next: s.turn };
+  advanceBidder(s);
+  log(s, `${SPACES[space].name} goes to auction!`);
+}
+
+/** Point `auction.next` at the next player who can still bid; close the auction when only the high bidder is left. */
+function advanceBidder(s: PolyState) {
+  const a = s.auction!;
+  const stillIn = (p: PolyPlayer) => !p.out && !a.passed.includes(p.id) && p.id !== a.highBidder;
+  if (s.players.every((p) => !stillIn(p))) {
+    closeAuction(s);
+    return;
+  }
+  do {
+    a.next = (a.next + 1) % s.players.length;
+  } while (!stillIn(s.players[a.next]));
+}
+
+function closeAuction(s: PolyState) {
+  const a = s.auction!;
+  const winner = a.highBidder ? s.players.find((p) => p.id === a.highBidder) : undefined;
+  if (winner) {
+    charge(s, winner, a.highBid);
+    if (!winner.out) {
+      s.owners[a.space] = winner.id;
+      log(s, `${winner.name} won ${SPACES[a.space].name} at auction for ₦${a.highBid}`);
+    }
+  } else {
+    log(s, `Nobody bid on ${SPACES[a.space].name}`);
+  }
+  s.auction = null;
+  s.phase = "done";
 }
 
 export function applyPolyAction(state: PolyState, playerId: string, action: PolyAction): PolyState {
   const s = structuredClone(state);
   if (s.phase === "over") throw new PolyError("The game is over");
+  s.card = null;
+
+  if (s.phase === "auction") {
+    const a = s.auction!;
+    const bidder = s.players[a.next];
+    if (action.type !== "bid" && action.type !== "fold") throw new PolyError("An auction is running – bid or fold");
+    if (bidder.id !== playerId) throw new PolyError("Wait for your chance to bid");
+    if (action.type === "bid") {
+      const amount = Math.floor(Number(action.amount) || 0);
+      if (amount <= a.highBid || amount < MIN_BID) throw new PolyError(`Bid more than ₦${Math.max(a.highBid, MIN_BID - 1)}`);
+      if (amount > bidder.cash) throw new PolyError("You can't bid more cash than you have");
+      a.highBid = amount;
+      a.highBidder = bidder.id;
+      log(s, `${bidder.name} bids ₦${amount}`);
+    } else {
+      a.passed.push(bidder.id);
+      log(s, `${bidder.name} folded`);
+    }
+    advanceBidder(s);
+    checkWinner(s);
+    s.seq++;
+    return s;
+  }
+
   const p = currentPolyPlayer(s);
   if (p.id !== playerId) throw new PolyError("It's not your turn");
   if (p.out) throw new PolyError("You are out of this game");
-  s.card = null;
 
   switch (action.type) {
     case "roll": {
       if (s.phase !== "roll") throw new PolyError("You already rolled");
       const [a, b] = rollDice();
       s.dice = [a, b];
-      if (!p.inJail) {
-        s.phase = "done";
-        moveBy(s, p, a + b);
-        resolveLanding(s, p);
-        break;
-      }
-      if (a === b) {
-        p.inJail = false;
-        p.jailTurns = 0;
-        log(s, `${p.name} rolled doubles and left Kirikiri`);
-        s.phase = "done";
-        moveBy(s, p, a + b);
-        resolveLanding(s, p);
-      } else if (++p.jailTurns >= MAX_JAIL_TURNS) {
-        p.inJail = false;
-        p.jailTurns = 0;
-        charge(s, p, JAIL_FINE); // must pay on the third attempt, even if it busts them
-        if (!p.out) {
-          log(s, `${p.name} paid the fine and left Kirikiri`);
+      if (p.inJail) {
+        if (a === b) {
+          p.inJail = false;
+          p.jailTurns = 0;
+          log(s, `${p.name} rolled doubles and left Kirikiri`);
           s.phase = "done";
           moveBy(s, p, a + b);
           resolveLanding(s, p);
+        } else if (++p.jailTurns >= MAX_JAIL_TURNS) {
+          p.inJail = false;
+          p.jailTurns = 0;
+          charge(s, p, JAIL_FINE); // must pay on the third attempt, even if it busts them
+          if (!p.out) {
+            log(s, `${p.name} paid the fine and left Kirikiri`);
+            s.phase = "done";
+            moveBy(s, p, a + b);
+            resolveLanding(s, p);
+          }
+        } else {
+          log(s, `${p.name} stayed in Kirikiri (${p.jailTurns}/${MAX_JAIL_TURNS})`);
+          s.phase = "done";
         }
-      } else {
-        log(s, `${p.name} stayed in Kirikiri (${p.jailTurns}/${MAX_JAIL_TURNS})`);
+        break;
+      }
+      if (a === b && s.doubles >= 2) {
+        log(s, `${p.name} rolled a third double – straight to Kirikiri!`);
+        sendToJail(s, p);
         s.phase = "done";
+        break;
+      }
+      s.phase = "done";
+      moveBy(s, p, a + b);
+      resolveLanding(s, p);
+      if (!p.out && s.phase === "done" && a === b) {
+        s.doubles++;
+        s.phase = "roll";
+        log(s, `${p.name} rolled doubles – roll again!`);
       }
       break;
     }
@@ -282,6 +379,15 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
       s.pendingBuy = null;
       break;
     }
+    case "skip": {
+      if (s.phase !== "buy" || s.pendingBuy == null) throw new PolyError("Nothing to skip");
+      log(s, `${p.name} passed on ${SPACES[s.pendingBuy].name}`);
+      startAuction(s, s.pendingBuy);
+      break;
+    }
+    case "bid":
+    case "fold":
+      throw new PolyError("No auction is running");
     case "build": {
       const i = action.space;
       if (i == null || !canBuild(s, p.id, i)) throw new PolyError("You can't build there");
@@ -292,10 +398,24 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
       log(s, `${p.name} built a shop on ${SPACES[i].name} for ₦${cost}`);
       break;
     }
-    case "skip": {
-      if (s.phase !== "buy") throw new PolyError("Nothing to skip");
-      s.phase = "done";
-      s.pendingBuy = null;
+    case "mortgage": {
+      const i = action.space;
+      if (s.owners[i] !== p.id || s.mortgaged[i]) throw new PolyError("You can't mortgage that");
+      if (groupOf(i).some((j) => s.shops[j] > 0)) throw new PolyError("Sell the shops on that colour set first");
+      s.mortgaged[i] = true;
+      const back = Math.floor((SPACES[i].price ?? 0) / 2);
+      p.cash += back;
+      log(s, `${p.name} mortgaged ${SPACES[i].name} for ₦${back}`);
+      break;
+    }
+    case "unmortgage": {
+      const i = action.space;
+      if (s.owners[i] !== p.id || !s.mortgaged[i]) throw new PolyError("That property is not mortgaged");
+      const cost = Math.ceil(((SPACES[i].price ?? 0) / 2) * 1.1);
+      if (p.cash < cost) throw new PolyError("Not enough cash");
+      p.cash -= cost;
+      s.mortgaged[i] = false;
+      log(s, `${p.name} unmortgaged ${SPACES[i].name} for ₦${cost}`);
       break;
     }
     case "end": {
@@ -320,11 +440,18 @@ export function forfeitPoly(state: PolyState, playerId: string): PolyState {
   p.out = true;
   p.inJail = false;
   s.owners = s.owners.map((o, i) => {
-    if (o === p.id) s.shops[i] = 0;
+    if (o === p.id) {
+      s.shops[i] = 0;
+      s.mortgaged[i] = false;
+    }
     return o === p.id ? null : o;
   });
   log(s, `${p.name} left the game`);
-  if (currentPolyPlayer(s).id === playerId && s.phase !== "over") nextTurn(s);
+  if (s.auction) {
+    s.auction.passed.push(p.id);
+    advanceBidder(s); // may close it
+  }
+  if (s.phase !== "auction" && currentPolyPlayer(s).id === playerId) nextTurn(s);
   checkWinner(s);
   s.seq++;
   return s;
@@ -338,10 +465,12 @@ export function toPolyView(s: PolyState, you: string): PolyView {
     players: s.players,
     owners: s.owners,
     shops: s.shops,
+    mortgaged: s.mortgaged,
     turnPlayerId: s.winnerId ? null : (s.players[s.turn]?.id ?? null),
     phase: s.phase,
     dice: s.dice,
     pendingBuy: s.pendingBuy,
+    auction: s.auction ? { ...s.auction, nextId: s.players[s.auction.next]?.id ?? "" } : null,
     card: s.card,
     log: s.log.slice(-8),
     eliminated: s.players.filter((p) => p.out).map((p) => p.id),

@@ -90,19 +90,21 @@ export default function HomeMenu({ kind = "whot" }: { kind?: GameKind }) {
             The game ends when someone uses their last tile after the bag is empty (they gain everyone else&apos;s leftover tile points), or
             after six scoreless turns in a row. Leftover tiles are subtracted from each score.
           </p>
-          <p>Tap a tile on your rack, then tap a square to place it. Tap a placed tile to take it back. On a computer you can drag tiles too.</p>
+          <p>Tap a tile on your rack, then tap a square to place it. Tap a placed tile to take it back.</p>
+          <p>To arrange your rack, tap two tiles to swap them – or drag a tile onto another one. Shuffle mixes them randomly.</p>
         </div>
       )}
       {showRules && kind === "poly" && (
         <div className="text-sm text-stone-700 flex flex-col gap-1.5">
           <p>Roll the dice, move around Lagos and beyond, and buy every property you can. Last player with cash wins.</p>
-          <p>Unowned property can be bought for its price; landing on someone else&apos;s property costs you rent.</p>
-          <p>Own every property in a colour set and rent doubles!</p>
+          <p>Unowned property can be bought for its price – or sent to auction where everyone bids. Landing on someone else&apos;s property costs you rent.</p>
+          <p>Own every property in a colour set and rent doubles – then build shops on it for much more (build evenly across the set).</p>
+          <p>Roll doubles to roll again – but three doubles in a row lands you in Kirikiri!</p>
           <p>
-            <b>Surprise</b> and <b>Blessing</b> cards move you, pay you, cost you – or send you to Kirikiri.
+            <b>Surprise</b> and <b>Blessing</b> cards move you, pay you, cost you – or send you to Kirikiri. In Kirikiri you can pay ₦50, use a free card, or try to roll doubles (3 attempts max).
           </p>
-          <p>In Kirikiri you can pay ₦50, use a free card, or try to roll doubles (3 attempts max).</p>
-          <p>If you can&apos;t pay, you&apos;re bankrupt and out – your properties go back to the bank.</p>
+          <p>Short on cash? Mortgage a property for half its price – it collects no rent until you unmortgage it (pay the mortgage +10%).</p>
+          <p>If you can&apos;t pay, you&apos;re bankrupt and out – owed properties go to your creditor, the rest return to the bank.</p>
         </div>
       )}
       {showRules && kind === "whot" && (

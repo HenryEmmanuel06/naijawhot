@@ -172,6 +172,24 @@ export default function WordsTable({
     setOrder(ids);
   };
 
+  /** Move `fromId` to sit just before `toId` in the rack's display order. */
+  const reorder = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const ids = rack.map((t) => t.id).filter((x) => x !== fromId);
+    ids.splice(ids.indexOf(toId), 0, fromId);
+    setOrder(ids);
+  };
+
+  const clickRackTile = (tileId: string) => {
+    // A second tap on another rack tile swaps their positions so you can arrange the rack.
+    if (selected && selected !== tileId) {
+      reorder(selected, tileId);
+      setSelected(null);
+      return;
+    }
+    setSelected((s) => (s === tileId ? null : tileId));
+  };
+
   const play = () => {
     if (!myTurn || busy || !preview?.ok) return;
     onAction({ type: "play", placements: pending });
@@ -190,7 +208,7 @@ export default function WordsTable({
         : `${turnName}'s turn`;
 
   const boardStyle = {
-    "--board": "min(96vw, calc(100dvh - 300px), 640px)",
+    "--board": "min(97vw, calc(100dvh - 270px), 900px)",
     "--cell": "calc(var(--board) / 15)",
   } as React.CSSProperties;
 
@@ -351,7 +369,14 @@ export default function WordsTable({
               key={t.id}
               draggable
               onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
-              onClick={() => setSelected((s) => (s === t.id ? null : t.id))}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const id = e.dataTransfer.getData("text/plain");
+                if (id) reorder(id, t.id);
+              }}
+              onClick={() => clickRackTile(t.id)}
               style={{ width: "var(--cell)", height: "var(--cell)" }}
               aria-label={t.blank ? "Blank tile" : t.letter}
             >

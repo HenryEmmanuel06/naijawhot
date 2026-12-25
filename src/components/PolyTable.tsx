@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { GROUP_HEX, SHOP_COST, SPACES, type Space } from "@/lib/poly/board";
-import { canBuild, JAIL_FINE, LAST_STOP, rentOf } from "@/lib/poly/engine";
+import { canBuild, JAIL_FINE, LAST_STOP, MIN_BID } from "@/lib/poly/engine";
 import type { PolyAction, PolyView } from "@/lib/poly/types";
 import { installAudioUnlock, say, sfx, useSoundEnabled } from "@/lib/sound";
 import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
@@ -10,8 +10,29 @@ import { BusyButton } from "./Btn";
 import { Modal, WifiOff } from "./GameTable";
 import { THEME_CLASS } from "./Shell";
 
-const TOKEN = ["bg-rose-500", "bg-sky-500", "bg-emerald-500", "bg-violet-500"];
+const TOKEN_HEX = ["#e11d48", "#0284c7", "#059669", "#7c3aed"];
 const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+
+/** Player pieces, like the classic tokens: danfo bus, fila cap, agama lizard, boot. */
+function Piece({ kind, color, size }: { kind: number; color: string; size: number }) {
+  const shapes = [
+    // danfo bus
+    <path key="b" d="M2 7h2l2-3h9l3 3h4v7h-2.5a2.6 2.6 0 0 1-5.2 0H9.7a2.6 2.6 0 0 1-5.2 0H2V7zm5-1.5h3V6H8l-1 0v-.5zm5 0h4V6h-4v-.5z" />,
+    // fila cap
+    <path key="h" d="M4 15h16v2H4v-2zm2-2c0-4 1.5-7 6-7s6 3 6 7H6zm3-8.5L10 3h4l1 1.5c-2-.8-4-.8-6 0z" />,
+    // agama lizard
+    <path key="l" d="M3 15c2-1 3-4 6-5l2-4c1-2 4-2 5 0l-2 2 3 3c1 2-1 4-3 3l-3-2c-2 1-5 3-8 3v-0z" />,
+    // boot
+    <path key="t" d="M6 3h6v8l6 3c1.5.8 2 1.5 2 3H6V3zm0 12h14v2H6v-2z" />,
+  ];
+  return (
+    <svg viewBox="0 0 24 22" width={size} height={size * 0.92} style={{ filter: "drop-shadow(0 1px 1px rgba(0,0,0,.4))" }}>
+      <g fill={color} stroke="#fff" strokeWidth="0.8">
+        {shapes[kind % shapes.length]}
+      </g>
+    </svg>
+  );
+}
 
 interface Props {
   view: PolyView;
@@ -26,7 +47,7 @@ interface Props {
   selfOffline?: boolean;
 }
 
-/** Board index -> grid position (8x8 grid, spaces on the perimeter). */
+/** Board index -> grid position (8x8 grid, spaces on the perimeter, fat corners). */
 function cellOf(i: number): { row: number; col: number; side: "b" | "l" | "t" | "r" } {
   if (i <= 7) return { row: 7, col: 7 - i, side: "b" };
   if (i <= 14) return { row: 14 - i, col: 0, side: "l" };
@@ -60,81 +81,91 @@ function usePolySounds(view: PolyView, enabled: boolean) {
   }, [view, enabled]);
 }
 
-function SpaceCell({
-  i,
-  side,
-  tokens,
-  shops,
-  groupOwned,
-}: {
-  i: number;
-  side: "b" | "l" | "t" | "r";
-  tokens: { id: string; name: string; color: string; out: boolean }[];
-  shops: number;
-  groupOwned: boolean;
-}) {
-  const sp: Space = SPACES[i];
-  const band = sp.group ? (
-    <span
-      style={{ background: GROUP_HEX[sp.group] }}
-      className={`relative shrink-0 ${side === "l" || side === "r" ? "w-[22%] h-full" : "h-[22%] w-full"} border-b border-black/20 ${groupOwned ? "ring-2 ring-inset ring-white/70" : ""}`}
-    >
-      {shops > 0 && (
-        <span className={`absolute flex gap-px ${side === "l" || side === "r" ? "flex-col inset-y-0 justify-center left-1/2 -translate-x-1/2" : "inset-x-0 justify-center top-1/2 -translate-y-1/2"}`}>
-          {Array.from({ length: shops }, (_, n) => (
-            <span key={n} className="bg-[#0d7a3f] border border-white rounded-[1px]" style={{ width: "calc(var(--cell) * 0.12)", height: "calc(var(--cell) * 0.12)" }} />
-          ))}
+/** Icon + label for a board cell; `vertical` makes side cells read along the edge like the real board. */
+function CellBody({ sp, i, side }: { sp: Space; i: number; side: "b" | "l" | "t" | "r" }) {
+  const vertical = side === "l" || side === "r";
+  const nameSize = "calc(var(--cell) * 0.155)";
+  const subSize = "calc(var(--cell) * 0.13)";
+  const iconSize = "calc(var(--cell) * 0.42)";
+  const wrap: React.CSSProperties = vertical
+    ? { writingMode: "vertical-rl", transform: side === "l" ? "rotate(180deg)" : undefined }
+    : {};
+
+  if (i === 0)
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center" style={wrap}>
+        <span className="font-black text-[#e8342e] leading-none" style={{ fontSize: "calc(var(--cell) * 0.3)" }}>
+          GO
         </span>
-      )}
-    </span>
-  ) : null;
-  const label =
-    sp.kind === "go"
-      ? "GO →"
-      : sp.kind === "jail"
-        ? "KIRIKIRI"
-        : sp.kind === "parking"
-          ? "FREE PARKING"
-          : sp.kind === "gotojail"
-            ? "GO TO KIRI"
-            : sp.name;
-  const sub =
-    sp.kind === "property"
-      ? `₦${sp.price}`
-      : sp.kind === "tax"
-        ? `Pay ₦${sp.amount}`
-        : sp.kind === "surprise"
-          ? "?"
-          : sp.kind === "blessing"
-            ? "☆"
-            : sp.kind === "go"
-              ? `+₦200`
-              : sp.kind === "jail"
-                ? "Just visiting"
-                : "";
-  return (
-    <>
-      {band}
-      <div className="flex-1 flex flex-col items-center justify-center text-center leading-tight overflow-hidden px-px">
-        <span className="font-bold text-stone-800 w-full truncate" style={{ fontSize: "calc(var(--cell) * 0.16)" }}>
-          {label}
+        <span className="font-bold text-[#e8342e] leading-none" style={{ fontSize: "calc(var(--cell) * 0.34)" }}>
+          ←
         </span>
-        <span className="text-stone-600" style={{ fontSize: "calc(var(--cell) * 0.14)" }}>
-          {sub}
-        </span>
-        <span className="flex gap-[2px] mt-[2px] items-end pb-[4%]">
-          {tokens.map((p) => (
-            <span
-              key={p.id}
-              className={`rounded-full border border-white text-white font-bold flex items-center justify-center ${p.color} ${p.out ? "opacity-40" : ""}`}
-              style={{ width: "calc(var(--cell) * 0.24)", height: "calc(var(--cell) * 0.24)", fontSize: "calc(var(--cell) * 0.15)" }}
-            >
-              {p.name[0]?.toUpperCase()}
-            </span>
-          ))}
+        <span className="font-bold text-stone-700 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.115)" }}>
+          COLLECT ₦200
         </span>
       </div>
-    </>
+    );
+  if (i === 7)
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center" style={wrap}>
+        <span className="font-black text-stone-800 tracking-wide leading-none" style={{ fontSize: "calc(var(--cell) * 0.16)" }}>
+          JUST
+        </span>
+        <span className="font-black text-stone-800 tracking-wide leading-none" style={{ fontSize: "calc(var(--cell) * 0.16)" }}>
+          VISITING
+        </span>
+        <span className="mt-1 font-bold text-stone-700 border-y-2 border-stone-700 px-1" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
+          KIRIKIRI
+        </span>
+      </div>
+    );
+  if (i === 14)
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center" style={wrap}>
+        <svg viewBox="0 0 24 22" style={{ width: iconSize, height: iconSize }} className="text-[#e8342e]" fill="currentColor">
+          <path d="M3 12l2.5-5A3 3 0 0 1 8 5.5h8a3 3 0 0 1 2.5 1.5L21 12v5h-2.2a2.4 2.4 0 0 1-4.6 0H9.8a2.4 2.4 0 0 1-4.6 0H3v-5z" />
+        </svg>
+        <span className="font-black text-stone-800 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
+          FREE
+        </span>
+        <span className="font-black text-stone-800 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.13)" }}>
+          PARKING
+        </span>
+      </div>
+    );
+  if (i === 21)
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center" style={wrap}>
+        <span className="font-black text-stone-800 leading-tight" style={{ fontSize: "calc(var(--cell) * 0.15)" }}>
+          GO TO
+        </span>
+        <span className="font-black text-[#e8342e] leading-tight" style={{ fontSize: "calc(var(--cell) * 0.15)" }}>
+          KIRIKIRI
+        </span>
+        <span className="font-bold text-[#e8342e] leading-none" style={{ fontSize: "calc(var(--cell) * 0.3)" }}>
+          →
+        </span>
+      </div>
+    );
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center text-center leading-tight overflow-hidden" style={wrap}>
+      {sp.kind === "surprise" && (
+        <span className="font-black text-[#f7922c] leading-none" style={{ fontSize: iconSize, textShadow: "0 1px 0 #b45309" }}>
+          ?
+        </span>
+      )}
+      {sp.kind === "blessing" && (
+        <span className="font-black text-[#2f7fc1] leading-none" style={{ fontSize: iconSize, textShadow: "0 1px 0 #174a6e" }}>
+          ★
+        </span>
+      )}
+      <span className="font-bold text-stone-800 uppercase w-full" style={{ fontSize: nameSize, overflowWrap: "break-word", lineHeight: 1.1 }}>
+        {sp.name}
+      </span>
+      <span className="font-semibold text-stone-600" style={{ fontSize: subSize }}>
+        {sp.kind === "property" ? `₦${sp.price}` : sp.kind === "tax" ? `PAY ₦${sp.amount}` : ""}
+      </span>
+    </div>
   );
 }
 
@@ -142,35 +173,54 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [soundOn, toggleSound] = useSoundEnabled();
   usePolySounds(view, soundOn);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [building, setBuilding] = useState(false);
+  const [mode, setMode] = useState<"build" | "manage" | null>(null);
+  const [bid, setBid] = useState("");
+
   const me = view.players.find((p) => p.id === view.you);
+  const auction = view.auction;
   const myTurn = view.turnPlayerId === view.you && !view.winnerId;
+  const myBid = view.phase === "auction" && auction?.nextId === view.you;
   const watching = !me || me.out;
   const nameOf = (id: string | null) => (id === view.you ? "You" : (view.players.find((p) => p.id === id)?.name ?? ""));
   const idxOf = (id: string) => view.players.findIndex((p) => p.id === id);
   const pendingSpace = view.pendingBuy != null ? SPACES[view.pendingBuy] : null;
   const offlineNow = Object.entries(offline).filter(([id, s]) => !view.eliminated.includes(id) && s >= 15);
   const turnName = view.turnPlayerId ? nameOf(view.turnPlayerId) : "";
+  const buildable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => canBuild(view, view.you, i) && (me?.cash ?? 0) >= SHOP_COST[SPACES[i].group ?? "brown"]) : []);
+  const manageable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => view.owners[i] === view.you) : []);
+  const laps = Math.max(0, ...view.players.filter((p) => !p.out).map((p) => p.laps));
+
   const status = view.winnerId
     ? "Game over"
-    : myTurn
-      ? me?.inJail
-        ? "You are in Kirikiri"
-        : view.phase === "roll"
-          ? "Your turn – roll!"
-          : view.phase === "buy"
-            ? `Buy ${pendingSpace?.name}?`
-            : "End your turn"
-      : `${turnName}'s turn`;
+    : view.phase === "auction"
+      ? `Auction: ${SPACES[auction!.space].name}`
+      : myTurn
+        ? me?.inJail
+          ? "You are in Kirikiri"
+          : view.phase === "roll"
+            ? "Your turn – roll!"
+            : view.phase === "buy"
+              ? `Buy ${pendingSpace?.name}?`
+              : "End your turn"
+        : `${turnName}'s turn`;
 
   const boardStyle = {
-    "--board": "min(96vw, calc(100dvh - 300px), 620px)",
-    "--cell": "calc(var(--board) / 8)",
+    "--board": "min(97vw, calc(100dvh - 285px), 860px)",
+    "--cell": "calc(var(--board) / 8.7)",
   } as React.CSSProperties;
 
-  const act = (a: PolyAction) => !busy && myTurn && onAction(a);
-  const buildable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => canBuild(view, view.you, i) && (me?.cash ?? 0) >= SHOP_COST[SPACES[i].group ?? "brown"]) : []);
-  const laps = Math.max(0, ...view.players.filter((p) => !p.out).map((p) => p.laps));
+  const act = (a: PolyAction) => !busy && onAction(a);
+
+  const clickSpace = (i: number) => {
+    if (!myTurn || busy || !mode) return;
+    if (mode === "build" && buildable.has(i)) act({ type: "build", space: i });
+    if (mode === "manage" && manageable.has(i)) act({ type: view.mortgaged[i] ? "unmortgage" : "mortgage", space: i });
+  };
+
+  const placeBid = (amount: number) => {
+    act({ type: "bid", amount });
+    setBid("");
+  };
 
   return (
     <div className={`${THEME_CLASS[view.theme ?? "wood"]} relative min-h-dvh w-full overflow-hidden flex flex-col items-center gap-2 pb-3`} style={boardStyle}>
@@ -184,7 +234,9 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               key={p.id}
               className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border-2 shrink-0 ${view.turnPlayerId === p.id ? "bg-amber-50 border-gold animate-glow" : "bg-black/35 border-white/20 text-white"} ${p.out ? "opacity-50 line-through" : ""}`}
             >
-              <span className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center ${TOKEN[i % 4]}`}>{p.name[0]?.toUpperCase()}</span>
+              <span className="w-6 h-6 flex items-center justify-center">
+                <Piece kind={i} color={TOKEN_HEX[i % 4]} size={18} />
+              </span>
               <span className={`text-xs font-semibold max-w-16 truncate ${view.turnPlayerId === p.id ? "text-stone-800" : ""}`}>{p.id === view.you ? "You" : p.name}</span>
               {(offline[p.id] ?? 0) >= 15 && !p.out && (
                 <span className="text-red-400" title="Connection issue">
@@ -221,8 +273,11 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
       </div>
 
       <div className="flex flex-wrap justify-center items-center gap-2 px-3 text-xs">
-        <span className={`px-3 py-1 rounded-full font-bold ${myTurn ? "bg-gold text-maroon-dark" : "bg-black/35 text-white"}`}>{status}</span>
-        <span className="px-3 py-1 rounded-full bg-black/35 text-white font-semibold">Lap {Math.min(laps, LAST_STOP)}/{LAST_STOP}</span>
+        <span className={`px-3 py-1 rounded-full font-bold ${myTurn || myBid ? "bg-gold text-maroon-dark" : "bg-black/35 text-white"}`}>{status}</span>
+        <span className="px-3 py-1 rounded-full bg-black/35 text-white font-semibold">
+          Lap {Math.min(laps, LAST_STOP)}/{LAST_STOP}
+        </span>
+        {me && !me.out && me.jailFree > 0 && <span className="px-3 py-1 rounded-full bg-black/35 text-emerald-200 font-semibold">Free card ×{me.jailFree}</span>}
         {offlineNow.map(([id, s]) => (
           <span
             key={id}
@@ -238,51 +293,93 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
         )}
       </div>
 
-      <div className="p-1 rounded-lg bg-[#1d4d3a] shadow-2xl" style={{ width: "calc(var(--board) + 8px)" }}>
-        <div className="grid gap-0" style={{ gridTemplateColumns: "repeat(8, minmax(0, 1fr))", gridTemplateRows: "repeat(8, minmax(0, 1fr))", width: "var(--board)", height: "var(--board)" }}>
+      <div className="p-1.5 rounded-lg bg-[#14532d] shadow-2xl" style={{ width: "calc(var(--board) + 12px)" }}>
+        <div
+          className="grid gap-0"
+          style={{
+            gridTemplateColumns: "1.3fr repeat(6,1fr) 1.3fr",
+            gridTemplateRows: "1.3fr repeat(6,1fr) 1.3fr",
+            width: "var(--board)",
+            height: "var(--board)",
+          }}
+        >
           {SPACES.map((_, i) => {
             const { side } = cellOf(i);
             const oid = view.owners[i];
-            const canShop = buildable.has(i);
+            const corner = i === 0 || i === 7 || i === 14 || i === 21;
+            const tappable = (mode === "build" && buildable.has(i)) || (mode === "manage" && manageable.has(i));
             return (
               <div
                 key={i}
-                onClick={() => canShop && building && act({ type: "build", space: i })}
-                role={canShop && building ? "button" : undefined}
-                className={`relative overflow-hidden border border-[#9db89f] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${canShop && building ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${i === 0 || i === 7 || i === 14 || i === 21 ? "bg-[#b9d4bc]" : ""}`}
+                onClick={() => tappable && clickSpace(i)}
+                role={tappable ? "button" : undefined}
+                className={`relative overflow-hidden border border-[#7fa583] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
                 style={{ gridRow: cellOf(i).row + 1, gridColumn: cellOf(i).col + 1 }}
-                title={SPACES[i].name}
+                title={view.mortgaged[i] ? `${SPACES[i].name} (mortgaged)` : SPACES[i].name}
               >
-                <SpaceCell
-                  i={i}
-                  side={side}
-                  tokens={view.players.filter((p) => p.pos === i).map((p) => ({ id: p.id, name: p.name, color: TOKEN[idxOf(p.id) % 4], out: p.out }))}
-                  shops={view.shops[i] ?? 0}
-                  groupOwned={!!oid && SPACES[i].group != null && rentOf(view, i) > (SPACES[i].rent ?? 0)}
-                />
-                {oid && <span className={`absolute bottom-0 left-0 right-0 h-1.5 ${TOKEN[idxOf(oid) % 4]}`} />}
+                {SPACES[i].group && (
+                  <span
+                    style={{ background: view.mortgaged[i] ? "#78716c" : GROUP_HEX[SPACES[i].group!] }}
+                    className={`relative shrink-0 ${side === "l" || side === "r" ? "w-[22%] h-full" : "h-[22%] w-full"} border-b border-black/20`}
+                  >
+                    {(view.shops[i] ?? 0) > 0 && (
+                      <span className={`absolute flex gap-px ${side === "l" || side === "r" ? "flex-col inset-y-0 justify-center left-1/2 -translate-x-1/2" : "inset-x-0 justify-center top-1/2 -translate-y-1/2"}`}>
+                        {Array.from({ length: view.shops[i] }, (_, n) => (
+                          <span key={n} className="bg-[#0d7a3f] border border-white rounded-[1px]" style={{ width: "calc(var(--cell) * 0.13)", height: "calc(var(--cell) * 0.13)" }} />
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                )}
+                <CellBody sp={SPACES[i]} i={i} side={side} />
+                {view.mortgaged[i] && (
+                  <span className="absolute top-0 right-0 bg-stone-600 text-white font-bold px-0.5 rounded-bl" style={{ fontSize: "calc(var(--cell) * 0.14)" }}>
+                    M
+                  </span>
+                )}
+                {oid && <span className="absolute bottom-0 left-0 right-0 h-1.5" style={{ background: TOKEN_HEX[idxOf(oid) % 4] }} />}
+                {view.players.filter((p) => p.pos === i).length > 0 && (
+                  <span className="absolute inset-x-0 bottom-[10%] flex justify-center items-end">
+                    {view.players
+                      .filter((p) => p.pos === i)
+                      .map((p) => (
+                        <span key={p.id} className={`-ml-1.5 first:ml-0 ${p.out ? "opacity-40" : ""}`}>
+                          <Piece kind={idxOf(p.id)} color={TOKEN_HEX[idxOf(p.id) % 4]} size={corner ? 26 : 19} />
+                        </span>
+                      ))}
+                  </span>
+                )}
               </div>
             );
           })}
-          <div
-            className="relative bg-[#cde6d0] flex flex-col items-center justify-center gap-2 p-3 overflow-hidden"
-            style={{ gridRow: "2 / 8", gridColumn: "2 / 8" }}
-          >
-            <h1 className="font-bold text-outline tracking-tight text-center" style={{ fontSize: "calc(var(--board) * 0.07)" }}>
-              <span className="text-white">Naija</span> <span className="text-gold">Poly</span>
-            </h1>
-            {view.dice && (
-              <div className="flex gap-2 text-stone-800" style={{ fontSize: "calc(var(--board) * 0.09)", lineHeight: 1 }}>
-                <span>{DICE_FACES[view.dice[0]]}</span>
-                <span>{DICE_FACES[view.dice[1]]}</span>
-              </div>
-            )}
-            {view.card && (
-              <p className={`text-center font-bold rounded-lg px-2 py-1 ${view.card.deck === "surprise" ? "bg-orange-100 text-orange-800" : "bg-amber-100 text-amber-800"}`} style={{ fontSize: "calc(var(--board) * 0.026)" }}>
-                {view.card.deck === "surprise" ? "SURPRISE" : "BLESSING"}: {view.card.text}
-              </p>
-            )}
-            <div className="flex flex-col items-center gap-0.5 overflow-hidden" style={{ fontSize: "calc(var(--board) * 0.024)" }}>
+          <div className="relative bg-[#cde6d0] flex flex-col items-center justify-center gap-2 p-3 overflow-hidden" style={{ gridRow: "2 / 8", gridColumn: "2 / 8" }}>
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
+              <span
+                className="font-black tracking-wide text-white px-[0.6em] py-[0.12em] rounded-lg shadow-xl"
+                style={{
+                  background: "linear-gradient(180deg, #e8342e, #b91c1c)",
+                  fontSize: "calc(var(--board) * 0.075)",
+                  transform: "rotate(-38deg)",
+                  textShadow: "0 2px 0 rgba(0,0,0,.25)",
+                }}
+              >
+                NAIJA&nbsp;POLY
+              </span>
+            </div>
+            <div className="relative flex flex-col items-center gap-1.5">
+              {view.dice && (
+                <div className="flex gap-2 text-stone-800" style={{ fontSize: "calc(var(--board) * 0.085)", lineHeight: 1 }}>
+                  <span>{DICE_FACES[view.dice[0]]}</span>
+                  <span>{DICE_FACES[view.dice[1]]}</span>
+                </div>
+              )}
+              {view.card && (
+                <p className={`text-center font-bold rounded-lg px-2 py-1 ${view.card.deck === "surprise" ? "bg-orange-100 text-orange-800" : "bg-amber-100 text-amber-800"}`} style={{ fontSize: "calc(var(--board) * 0.026)" }}>
+                  {view.card.deck === "surprise" ? "SURPRISE" : "BLESSING"}: {view.card.text}
+                </p>
+              )}
+            </div>
+            <div className="absolute bottom-2 inset-x-2 flex flex-col items-center gap-0.5 overflow-hidden" style={{ fontSize: "calc(var(--board) * 0.023)" }}>
               {view.log.slice(-4).map((line, i) => (
                 <p key={`${view.seq}-${i}`} className={`text-center ${i === view.log.slice(-4).length - 1 ? "font-semibold text-stone-800" : "text-stone-500"}`}>
                   {line}
@@ -295,7 +392,60 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
 
       {error && <p className="text-xs font-semibold text-red-200 text-outline px-3">{error}</p>}
 
-      {!view.winnerId && !watching && (
+      {!view.winnerId && view.phase === "auction" && auction && (
+        <div className="mx-3 w-full max-w-lg rounded-2xl bg-amber-50 text-stone-900 shadow-xl p-3 flex flex-col gap-2">
+          <p className="font-bold text-center">
+            AUCTION · {SPACES[auction.space].name} {SPACES[auction.space].price ? `(worth ₦${SPACES[auction.space].price})` : ""}
+          </p>
+          <p className="text-center text-sm">
+            {auction.highBidder ? (
+              <>
+                Highest bid: <b className="text-maroon">₦{auction.highBid}</b> by {nameOf(auction.highBidder)}
+              </>
+            ) : (
+              "No bids yet"
+            )}{" "}
+            · {myBid ? <b className="text-emerald-700">your bid</b> : `${nameOf(auction.nextId)} to bid`}
+          </p>
+          {myBid && (
+            <>
+              <div className="flex flex-wrap justify-center gap-2">
+                {[MIN_BID, 50, 100].map((n) => {
+                  const amount = Math.max(auction.highBid + MIN_BID, n);
+                  return (
+                    <button
+                      key={n}
+                      onClick={() => placeBid(amount)}
+                      disabled={busy || amount > (me?.cash ?? 0)}
+                      className="px-4 py-2 rounded-xl bg-sky-500 text-white font-bold disabled:opacity-40"
+                    >
+                      ₦{amount}
+                    </button>
+                  );
+                })}
+                <input
+                  value={bid}
+                  onChange={(e) => setBid(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder={`₦${Math.max(auction.highBid + MIN_BID, MIN_BID)}+`}
+                  className="w-24 px-3 py-2 rounded-xl border-2 border-stone-300 text-center font-bold"
+                />
+                <button
+                  onClick={() => placeBid(Math.floor(Number(bid) || 0))}
+                  disabled={busy || !Number(bid) || Number(bid) <= auction.highBid || Number(bid) < MIN_BID || Number(bid) > (me?.cash ?? 0)}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 text-white font-bold disabled:opacity-40"
+                >
+                  Bid
+                </button>
+                <button onClick={() => act({ type: "fold" })} disabled={busy} className="px-4 py-2 rounded-xl bg-stone-300 text-stone-800 font-bold">
+                  Fold
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {!view.winnerId && !watching && view.phase !== "auction" && (
         <div className="flex flex-wrap justify-center gap-2 px-3">
           {myTurn && view.phase === "roll" && (
             <>
@@ -323,8 +473,8 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               >
                 Buy {pendingSpace.name} ₦{pendingSpace.price}
               </button>
-              <button onClick={() => act({ type: "skip" })} disabled={busy} className="px-5 py-3 rounded-2xl bg-stone-200 text-stone-800 font-bold disabled:opacity-50">
-                Skip
+              <button onClick={() => act({ type: "skip" })} disabled={busy} className="px-5 py-3 rounded-2xl bg-orange-500 text-white font-bold disabled:opacity-50" title="Send it to auction">
+                Auction it
               </button>
             </>
           )}
@@ -334,17 +484,24 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             </button>
           )}
           {myTurn && buildable.size > 0 && (
-            <button
-              onClick={() => setBuilding((b) => !b)}
-              className={`px-5 py-3 rounded-2xl font-bold ${building ? "bg-emerald-500 text-white" : "bg-stone-200 text-stone-800"}`}
-            >
-              {building ? "Tap a property – or Done" : "Build shops"}
+            <button onClick={() => setMode((m) => (m === "build" ? null : "build"))} className={`px-5 py-3 rounded-2xl font-bold ${mode === "build" ? "bg-emerald-500 text-white" : "bg-stone-200 text-stone-800"}`}>
+              {mode === "build" ? "Done building" : "Build shops"}
             </button>
+          )}
+          {myTurn && manageable.size > 0 && (
+            <button onClick={() => setMode((m) => (m === "manage" ? null : "manage"))} className={`px-5 py-3 rounded-2xl font-bold ${mode === "manage" ? "bg-stone-500 text-white" : "bg-stone-200 text-stone-800"}`}>
+              {mode === "manage" ? "Done" : "Mortgage"}
+            </button>
+          )}
+          {mode && myTurn && (
+            <p className="w-full text-center text-xs text-amber-100 text-outline">
+              {mode === "build" ? "Tap a highlighted property to build a shop" : "Tap one of your properties to mortgage / unmortgage it"}
+            </p>
           )}
           {!myTurn && <p className="text-sm text-amber-100 text-outline self-center">{watching ? "You are watching this game" : `Waiting for ${turnName}…`}</p>}
         </div>
       )}
-      {watching && !view.winnerId && <p className="text-sm text-amber-100 text-outline">You are watching this game</p>}
+      {watching && !view.winnerId && view.phase !== "auction" && <p className="text-sm text-amber-100 text-outline">You are watching this game</p>}
 
       {extras}
 
