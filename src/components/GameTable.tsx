@@ -4,7 +4,9 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { CARD_LABELS, playableIds } from "@/lib/whot/engine";
 import type { GameView, OpponentView, PlayShape, SeatStatus } from "@/lib/whot/types";
 import { PLAY_SHAPES, VARIANT_LABELS } from "@/lib/whot/types";
+import { useSoundEnabled } from "@/lib/sound";
 import { CardBack, CardFace, ShapeIcon } from "./Card";
+import { useGameSounds } from "./useGameSounds";
 
 const AVATAR_COLORS = ["bg-sky-500", "bg-emerald-500", "bg-fuchsia-500", "bg-orange-500"];
 const NEXT_ROUND_SECONDS = 6;
@@ -76,6 +78,8 @@ interface Props {
 export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, busy, gameOverActions }: Props) {
   const [whotCard, setWhotCard] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [soundOn, toggleSound] = useSoundEnabled();
+  useGameSounds(view, soundOn);
   const myTurn = view.turnPlayerId === view.you;
   const playable = myTurn ? playableIds(view) : new Set<string>();
   const nameOf = (id: string | null) => (id === view.you ? "You" : (view.players.find((p) => p.id === id)?.name ?? ""));
@@ -120,6 +124,21 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
       </div>
 
       <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-1 text-right">
+        <button
+          onClick={toggleSound}
+          aria-label={soundOn ? "Mute sounds" : "Turn sounds on"}
+          title={soundOn ? "Mute sounds" : "Turn sounds on"}
+          className={`w-10 h-10 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-white ${soundOn ? "bg-gradient-to-b from-orange-400 to-orange-600" : "bg-stone-500"}`}
+        >
+          <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+            {soundOn ? (
+              <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+            ) : (
+              <path d="M17 9l5 6M22 9l-5 6" />
+            )}
+          </svg>
+        </button>
         <span className="px-3 py-1 rounded-full bg-black/35 text-white text-xs sm:text-sm font-semibold border border-white/30">
           Round {view.round} · {VARIANT_LABELS[view.variant]}
         </span>
