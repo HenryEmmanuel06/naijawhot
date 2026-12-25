@@ -51,6 +51,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
   const inFlight = useRef(0);
   const [chat, setChat] = useState<ChatMsg | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatText, setChatText] = useState("");
   const chatKey = useRef(0);
 
   /** Every view update goes through here so stale responses (older seq) never overwrite newer state. */
@@ -197,6 +198,32 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
             {chatOpen && (
               <Modal>
                 <h2 className="text-2xl font-bold mb-4">Quick chat</h2>
+                <form
+                  className="flex gap-2 mb-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const text = chatText.trim().slice(0, 60);
+                    if (text) {
+                      sendChat(text);
+                      setChatText("");
+                    }
+                  }}
+                >
+                  <input
+                    value={chatText}
+                    onChange={(e) => setChatText(e.target.value)}
+                    maxLength={60}
+                    placeholder="Type a message…"
+                    className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border-2 border-stone-300 focus:border-emerald-500 outline-none bg-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!chatText.trim()}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-500 text-white font-semibold disabled:opacity-40 shrink-0"
+                  >
+                    Send
+                  </button>
+                </form>
                 <div className="grid grid-cols-2 gap-2">
                   {CHAT_LINES.map((line) => (
                     <button

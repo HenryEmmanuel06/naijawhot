@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Credentials } from "@/lib/rooms";
 import { api, saveCreds, usePlayerName } from "@/lib/storage";
 import { btn, NameInput, Panel } from "./Shell";
@@ -23,13 +23,26 @@ export default function HomeMenu() {
   const [error, setError] = useState("");
   const [showRules, setShowRules] = useState(false);
 
+  // Re-enable the button when the user comes back here after leaving a match.
+  useEffect(() => {
+    const reset = () => setBusy(false);
+    window.addEventListener("pageshow", reset);
+    window.addEventListener("focus", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      window.removeEventListener("focus", reset);
+    };
+  }, []);
+
   const quickPlay = async () => {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
       const c = await api<Credentials>("/api/quickplay", { name: name || "Player" });
       saveCreds(c.code, { playerId: c.playerId, token: c.token });
       router.push(`/room/${c.code}`);
+      setTimeout(() => setBusy(false), 3000);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);

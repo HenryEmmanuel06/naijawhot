@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Credentials } from "@/lib/rooms";
 import { api, saveCreds, usePlayerName } from "@/lib/storage";
 import type { Variant } from "@/lib/whot/types";
@@ -17,13 +17,27 @@ export default function MultiplayerMenu({ initialCode = "" }: { initialCode?: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // Next.js preserves page state when the user navigates back after a game –
+  // re-enable the buttons so they don't stay stuck on "Creating…" / "Joining…".
+  useEffect(() => {
+    const reset = () => setBusy(false);
+    window.addEventListener("pageshow", reset);
+    window.addEventListener("focus", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      window.removeEventListener("focus", reset);
+    };
+  }, []);
+
   const go = async (url: string, body: object) => {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
       const c = await api<Credentials>(url, { name: name || "Player", ...body });
       saveCreds(c.code, { playerId: c.playerId, token: c.token });
       router.push(`/room/${c.code}`);
+      setTimeout(() => setBusy(false), 3000);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
