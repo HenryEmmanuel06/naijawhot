@@ -62,3 +62,6 @@ for (let i = 0; i < 12 && s.players[0].inJail; i++) {
 console.log("jail resolved:", !s.players[0].inJail);
 
 console.log(`\n${winners}/${GAMES} games finished, avg ${Math.round(turns / Math.max(1, winners))} actions, avg ${(busts / Math.max(1, winners)).toFixed(1)} bankruptcies, ${auctions} auction steps`);
+
+export {};
+

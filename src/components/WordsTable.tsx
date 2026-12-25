@@ -105,6 +105,8 @@ export default function WordsTable({
   const [items, setItems] = useState<Placement[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [order, setOrder] = useState<string[]>([]);
+  const rackDrag = useRef<{ id: string; sx: number; sy: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
   const [blankAt, setBlankAt] = useState<{ index: number; tileId: string } | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
   const [swapSel, setSwapSel] = useState<string[]>([]);
@@ -180,10 +182,20 @@ export default function WordsTable({
     setOrder(ids);
   };
 
+  /** Swap two tiles' positions in the rack's display order. */
+  const swap = (aId: string, bId: string) => {
+    const ids = rack.map((t) => t.id);
+    const ia = ids.indexOf(aId);
+    const ib = ids.indexOf(bId);
+    if (ia < 0 || ib < 0) return;
+    [ids[ia], ids[ib]] = [ids[ib], ids[ia]];
+    setOrder(ids);
+  };
+
   const clickRackTile = (tileId: string) => {
     // A second tap on another rack tile swaps their positions so you can arrange the rack.
     if (selected && selected !== tileId) {
-      reorder(selected, tileId);
+      swap(selected, tileId);
       setSelected(null);
       return;
     }
@@ -376,8 +388,48 @@ export default function WordsTable({
                 const id = e.dataTransfer.getData("text/plain");
                 if (id) reorder(id, t.id);
               }}
-              onClick={() => clickRackTile(t.id)}
-              style={{ width: "var(--cell)", height: "var(--cell)" }}
+              onPointerDown={(e) => {
+                if (e.pointerType !== "mouse") rackDrag.current = { id: t.id, sx: e.clientX, sy: e.clientY, moved: false };
+              }}
+              onPointerMove={(e) => {
+                const d = rackDrag.current;
+                if (!d || d.id !== t.id) return;
+                const dx = e.clientX - d.sx;
+                if (!d.moved) {
+                  if (Math.abs(dx) < 9 || Math.abs(dx) <= Math.abs(e.clientY - d.sy)) return;
+                  d.moved = true;
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                }
+                const el = e.currentTarget as HTMLElement;
+                el.style.transform = `translateX(${dx}px)`;
+                el.style.zIndex = "20";
+              }}
+              onPointerUp={(e) => {
+                const d = rackDrag.current;
+                rackDrag.current = null;
+                if (!d || d.id !== t.id) return;
+                const el = e.currentTarget as HTMLElement;
+                el.style.transform = "";
+                el.style.zIndex = "";
+                if (!d.moved) return;
+                skipClick.current = true;
+                const siblings = Array.from(el.parentElement!.querySelectorAll("button[aria-label]")).filter((b) => b !== el);
+                const idx = siblings.filter((b) => b.getBoundingClientRect().left + b.clientWidth / 2 < e.clientX).length;
+                const ids = rack.map((x) => x.id).filter((x) => x !== d.id);
+                ids.splice(Math.min(idx, ids.length), 0, d.id);
+                setOrder(ids);
+              }}
+              onPointerCancel={() => {
+                rackDrag.current = null;
+              }}
+              onClick={() => {
+                if (skipClick.current) {
+                  skipClick.current = false;
+                  return;
+                }
+                clickRackTile(t.id);
+              }}
+              style={{ width: "var(--cell)", height: "var(--cell)", touchAction: "pan-y" }}
               aria-label={t.blank ? "Blank tile" : t.letter}
             >
               <TileFace tile={t} highlight={selected === t.id ? "selected" : undefined} />
@@ -388,6 +440,7 @@ export default function WordsTable({
           ))}
         </div>
       )}
+      {!watching && <p className="text-xs text-amber-100/80 text-outline -mt-1">Arrange: drag a tile along the rack, or tap two tiles to swap</p>}
 
       {!watching && !view.over && (
         <div className="flex flex-wrap justify-center gap-2 px-3">

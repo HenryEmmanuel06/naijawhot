@@ -71,3 +71,6 @@ main().catch((e) => {
   console.error("FAILED:", e);
   process.exit(1);
 });
+
+export {};
+
