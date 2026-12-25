@@ -11,7 +11,7 @@ Next.js 16 (App Router, Turbopack, React Compiler, Cache Components) + Tailwind 
 - `src/lib/whot/` – pure game engine (`engine.ts`), bot AI (`bot.ts`), types. Shared by computer and online modes.
 - `src/lib/rooms.ts` – server-only room logic (service role key). Optimistic locking via `version` column.
 - `src/app/api/rooms/...`, `src/app/api/quickplay` – room API (create / join / start / action / leave / view).
-- `src/components/RoomClient.tsx` – lobby + online game; polls every 2.5s and listens on a Supabase Realtime broadcast channel for instant updates.
+- `src/components/RoomClient.tsx` – lobby + online game. Moves are applied optimistically, the action API returns the new view directly, and the public part of the move (`src/lib/whot/sync.ts`) is broadcast over Supabase Realtime so other players update without a refetch. Polls every 2.5s as a fallback; `seq` (monotonic per room) drops stale responses.
 - `supabase/schema.sql` – `whot_rooms` table (RLS on, no policies: only the server reads/writes it so hands stay hidden).
 
 ## Env (`.env.local`)

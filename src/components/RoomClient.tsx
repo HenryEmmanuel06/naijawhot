@@ -7,6 +7,7 @@ import { use, useCallback, useEffect, useRef, useState, useSyncExternalStore } f
 import type { RoomView } from "@/lib/rooms";
 import { roomChannel, supabaseBrowser } from "@/lib/supabase/client";
 import { api, clearCreds, useCreds } from "@/lib/storage";
+import { mergePublic, optimisticView, publicUpdate, type PublicUpdate } from "@/lib/whot/sync";
 import { VARIANT_LABELS, type GameAction } from "@/lib/whot/types";
 import GameTable from "./GameTable";
 import MultiplayerMenu from "./MultiplayerMenu";
@@ -27,21 +28,45 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const reqRef = useRef(0);
+  const roomRef = useRef<RoomView | null>(null);
+  const inFlight = useRef(0);
+
+  /** Every view update goes through here so stale responses (older seq) never overwrite newer state. */
+  const apply = useCallback((view: RoomView) => {
+    const cur = roomRef.current?.game;
+    if (cur && view.game && view.game.seq < cur.seq) return;
+    roomRef.current = view;
+    setRoom(view);
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!playerId || !token) return;
-    const id = ++reqRef.current;
     try {
       const view = await api<RoomView>(`/api/rooms/${code}?pid=${playerId}&token=${token}`);
-      if (id === reqRef.current) {
-        setRoom(view);
+      if (inFlight.current === 0) {
+        apply(view);
         setError("");
       }
     } catch (e) {
-      if (id === reqRef.current) setError((e as Error).message);
+      setError((e as Error).message);
     }
-  }, [code, playerId, token]);
+  }, [code, playerId, token, apply]);
+
+  const onRemoteUpdate = useCallback(
+    (p: PublicUpdate | undefined) => {
+      const r = roomRef.current;
+      if (p && r?.game && p.seq > r.game.seq) {
+        const merged = mergePublic(r.game, p);
+        if (merged) {
+          apply({ ...r, game: merged.view });
+          if (merged.refetch) refresh();
+          return;
+        }
+      }
+      refresh();
+    },
+    [apply, refresh],
+  );
 
   useEffect(() => {
     if (!playerId) return;
@@ -49,7 +74,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     const poll = setInterval(refresh, POLL_MS);
     const channel = supabaseBrowser()
       .channel(roomChannel(code), { config: { broadcast: { self: false } } })
-      .on("broadcast", { event: "update" }, () => refresh())
+      .on("broadcast", { event: "update" }, ({ payload }) => onRemoteUpdate(payload as PublicUpdate | undefined))
       .subscribe();
     channelRef.current = channel;
     return () => {
@@ -58,20 +83,29 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
       channelRef.current = null;
       supabaseBrowser().removeChannel(channel);
     };
-  }, [code, playerId, refresh]);
+  }, [code, playerId, refresh, onRemoteUpdate]);
 
-  const send = async (op: string, body: object = {}) => {
+  const send = async (op: string, body: object = {}, optimistic?: RoomView) => {
     setBusy(true);
+    inFlight.current++;
+    if (optimistic) apply(optimistic);
+    let gotView = false;
     try {
-      await api(`/api/rooms/${code}/${op}`, { playerId, token, ...body });
-      channelRef.current?.send({ type: "broadcast", event: "update", payload: {} });
-      await refresh();
+      const res = await api<RoomView | { ok: true }>(`/api/rooms/${code}/${op}`, { playerId, token, ...body });
+      if ("you" in res) {
+        gotView = true;
+        apply(res);
+        channelRef.current?.send({ type: "broadcast", event: "update", payload: res.game ? publicUpdate(res.game) : {} });
+      } else {
+        channelRef.current?.send({ type: "broadcast", event: "update", payload: {} });
+      }
     } catch (e) {
       setError((e as Error).message);
-      await refresh();
     } finally {
+      inFlight.current--;
       setBusy(false);
     }
+    if (!gotView) await refresh();
   };
 
   const leave = async (to = "/") => {
@@ -111,7 +145,10 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
 
   if (room.game) {
     const isHost = room.hostId === room.you;
-    const act = (action: GameAction) => send("action", { action });
+    const act = (action: GameAction) => {
+      if (inFlight.current > 0 || room.game!.turnPlayerId !== room.you) return;
+      send("action", { action }, { ...room, game: optimisticView(room.game!, action) });
+    };
     return (
       <GameTable
         view={room.game}

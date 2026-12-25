@@ -101,7 +101,9 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
         ? view.pending
           ? `Pick ${view.pending.amount} or defend with a ${view.pending.number}`
           : "Your turn"
-        : `${nameOf(view.turnPlayerId)}'s turn`;
+        : view.turnPlayerId
+          ? `${nameOf(view.turnPlayerId)}'s turn`
+          : "…";
 
   return (
     <div className="wood-table relative min-h-dvh w-full overflow-hidden flex flex-col">

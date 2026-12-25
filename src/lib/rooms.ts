@@ -103,12 +103,27 @@ function auth(row: RoomRow, playerId: string, token: string) {
 }
 
 function startPatch(row: RoomRow): Partial<RoomRow> {
+  const state = newGame(
+    row.players.map(({ id, name }) => ({ id, name })),
+    variantOf(row),
+  );
+  // Keep seq increasing across rematches so clients can drop stale updates.
+  state.seq = (gameOf(row)?.seq ?? 0) + 1;
+  return { status: "playing", state };
+}
+
+function viewOf(row: RoomRow, playerId: string): RoomView {
+  const game = gameOf(row);
   return {
-    status: "playing",
-    state: newGame(
-      row.players.map(({ id, name }) => ({ id, name })),
-      variantOf(row),
-    ),
+    code: row.code,
+    mode: row.mode,
+    status: row.status,
+    variant: variantOf(row),
+    maxPlayers: row.max_players,
+    hostId: row.host_id,
+    players: row.players.map(({ id, name }) => ({ id, name })),
+    you: playerId,
+    game: game && game.players.some((p) => p.id === playerId) ? toView(game, playerId) : null,
   };
 }
 
@@ -174,32 +189,35 @@ export async function quickplay(name: unknown): Promise<Credentials> {
 }
 
 export async function startRoom(code: string, playerId: string, token: string) {
-  await mutate(code, (r) => {
+  const row = await mutate(code, (r) => {
     auth(r, playerId, token);
     if (r.host_id !== playerId) throw new HttpError(403, "Only the host can start the game");
     if (r.status === "playing") throw new HttpError(409, "Game already in progress");
     if (r.players.length < 2) throw new HttpError(400, "Need at least 2 players");
     return startPatch(r);
   });
+  return viewOf(row, playerId);
 }
 
 export async function act(code: string, playerId: string, token: string, action: GameAction) {
-  await mutate(code, (r) => {
+  const row = await mutate(code, (r) => {
     auth(r, playerId, token);
     const game = gameOf(r);
     if (r.status !== "playing" || !game) throw new HttpError(409, "Game is not in progress");
     const state = applyAction(game, playerId, action);
     return { state, status: state.winnerId ? "finished" : "playing" };
   });
+  return viewOf(row, playerId);
 }
 
 export async function advanceRound(code: string, playerId: string, token: string, round: number) {
-  await mutate(code, (r) => {
+  const row = await mutate(code, (r) => {
     auth(r, playerId, token);
     const game = gameOf(r);
     if (!game || !game.roundOver || game.winnerId || game.round !== round) return null;
     return { state: nextRound(game) };
   });
+  return viewOf(row, playerId);
 }
 
 export async function leaveRoom(code: string, playerId: string, token: string) {
@@ -219,16 +237,5 @@ export async function leaveRoom(code: string, playerId: string, token: string) {
 export async function getRoomView(code: string, playerId: string, token: string): Promise<RoomView> {
   const row = await getRow(code);
   auth(row, playerId, token);
-  const game = gameOf(row);
-  return {
-    code: row.code,
-    mode: row.mode,
-    status: row.status,
-    variant: variantOf(row),
-    maxPlayers: row.max_players,
-    hostId: row.host_id,
-    players: row.players.map(({ id, name }) => ({ id, name })),
-    you: playerId,
-    game: game && game.players.some((p) => p.id === playerId) ? toView(game, playerId) : null,
-  };
+  return viewOf(row, playerId);
 }

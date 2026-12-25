@@ -8,14 +8,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/rooms/[code]/[o
       case "join":
         return joinRoom(code, body.name);
       case "start":
-        await startRoom(code, body.playerId, body.token);
-        return { ok: true };
+        return startRoom(code, body.playerId, body.token);
       case "action":
-        await act(code, body.playerId, body.token, body.action);
-        return { ok: true };
+        return act(code, body.playerId, body.token, body.action);
       case "next":
-        await advanceRound(code, body.playerId, body.token, Number(body.round));
-        return { ok: true };
+        return advanceRound(code, body.playerId, body.token, Number(body.round));
       case "leave":
         await leaveRoom(code, body.playerId, body.token);
         return { ok: true };
