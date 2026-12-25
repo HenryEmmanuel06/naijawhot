@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 export function Spinner({ className = "w-5 h-5" }: { className?: string }) {
@@ -66,11 +66,17 @@ export function BusyLink({
   onClick?: () => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [pending, setPending] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Next.js keeps this page's state when the user navigates back – reset the
-  // spinner on pageshow/focus and after a safety timeout.
+  // Reset the spinner when the route actually changes (menu pages can stay
+  // mounted in the router cache), on pageshow/focus, and after a safety timeout.
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setPending(false);
+  }
   useEffect(() => {
     const reset = () => setPending(false);
     window.addEventListener("pageshow", reset);

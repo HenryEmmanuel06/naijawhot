@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Credentials, GameKind } from "@/lib/rooms";
 import { api, saveCreds, usePlayerName } from "@/lib/storage";
@@ -21,10 +21,18 @@ const RULES = [
 
 export default function HomeMenu({ kind = "whot" }: { kind?: GameKind }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [name, setName] = usePlayerName();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showRules, setShowRules] = useState(false);
+
+  // Clear the spinner as soon as navigation happens (the menu can stay mounted in the router cache).
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setBusy(false);
+  }
 
   // Re-enable the button when the user comes back here after leaving a match.
   useEffect(() => {

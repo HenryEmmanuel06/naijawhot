@@ -75,6 +75,16 @@ export const sfx = {
     tone(880, 0.05, 0.25, "sine", 0.15);
     tone(1320, 0.12, 0.3, "sine", 0.1);
   },
+  /** Cash register when money moves – bright on gain, dull on spending. */
+  cash(gain: boolean) {
+    if (gain) {
+      tone(1319, 0, 0.09, "triangle", 0.18);
+      tone(1760, 0.08, 0.16, "triangle", 0.14);
+    } else {
+      tone(196, 0, 0.15, "square", 0.08);
+      tone(147, 0.07, 0.14, "square", 0.06);
+    }
+  },
   special() {
     tone(660, 0, 0.12, "square", 0.06);
     tone(990, 0.08, 0.15, "square", 0.06);

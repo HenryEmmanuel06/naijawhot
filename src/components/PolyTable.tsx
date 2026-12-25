@@ -340,6 +340,34 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posKey]);
 
+  // Floating ₦ deltas whenever a player's cash changes.
+  const [floaters, setFloaters] = useState<{ key: number; player: string; amount: number }[]>([]);
+  const prevCash = useRef<Record<string, number>>({});
+  const floaterSeq = useRef(0);
+  useEffect(() => {
+    const adds: typeof floaters = [];
+    for (const p of view.players) {
+      const prev = prevCash.current[p.id];
+      if (prev !== undefined && p.cash !== prev) {
+        const d = p.cash - prev;
+        if (Math.abs(d) >= 1) adds.push({ key: ++floaterSeq.current, player: p.id, amount: d });
+      }
+      prevCash.current[p.id] = p.cash;
+    }
+    if (adds.length) {
+      if (soundOn) {
+        const mine = adds.find((a) => a.player === view.you);
+        if (mine) sfx.cash(mine.amount > 0);
+      }
+      setTimeout(() => {
+        setFloaters((f) => [...f, ...adds]);
+        const keys = new Set(adds.map((a) => a.key));
+        setTimeout(() => setFloaters((f) => f.filter((x) => !keys.has(x.key))), 1500);
+      }, 0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.seq]);
+
   const me = view.players.find((p) => p.id === view.you);
   const auction = view.auction;
   const myTurn = view.turnPlayerId === view.you && !view.winnerId;
@@ -404,7 +432,20 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   <WifiOff />
                 </span>
               )}
-              <span className={`text-sm font-bold ${view.turnPlayerId === p.id ? "text-maroon" : "text-gold"}`}>₦{p.cash}</span>
+              <span className={`relative text-sm font-bold ${view.turnPlayerId === p.id ? "text-maroon" : "text-gold"}`}>
+                ₦{p.cash}
+                {floaters
+                  .filter((f) => f.player === p.id)
+                  .map((f) => (
+                    <span
+                      key={f.key}
+                      className={`absolute left-1/2 -translate-x-1/2 top-full font-black whitespace-nowrap animate-cash-float ${f.amount > 0 ? "text-emerald-300" : "text-red-400"}`}
+                      style={{ textShadow: "0 1px 3px rgba(0,0,0,.6)" }}
+                    >
+                      {f.amount > 0 ? "+" : "−"}₦{Math.abs(f.amount)}
+                    </span>
+                  ))}
+              </span>
             </div>
           ))}
         </div>
