@@ -9,12 +9,31 @@ import { roomChannel, supabaseBrowser } from "@/lib/supabase/client";
 import { api, clearCreds, useCreds } from "@/lib/storage";
 import { mergePublic, optimisticView, publicUpdate, type PublicUpdate } from "@/lib/whot/sync";
 import { VARIANT_LABELS, type GameAction } from "@/lib/whot/types";
-import GameTable from "./GameTable";
+import GameTable, { Modal } from "./GameTable";
 import MultiplayerMenu from "./MultiplayerMenu";
 import { btn, Logo, Panel, Screen } from "./Shell";
 
 const POLL_MS = 2500;
 const noop = () => () => {};
+const CHAT_MS = 4500;
+const CHAT_LINES = [
+  "Play fast!",
+  "Nice move!",
+  "Lucky you!",
+  "Wahala!",
+  "Watch out!",
+  "Hmm…",
+  "E choke!",
+  "Good game!",
+  "I'm coming for you!",
+  "Sorry o!",
+];
+
+interface ChatMsg {
+  name: string;
+  text: string;
+  key: number;
+}
 
 export default function RoomClient({ params }: { params: Promise<{ code: string }> }) {
   const code = use(params).code.toUpperCase();
@@ -30,6 +49,9 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const roomRef = useRef<RoomView | null>(null);
   const inFlight = useRef(0);
+  const [chat, setChat] = useState<ChatMsg | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatKey = useRef(0);
 
   /** Every view update goes through here so stale responses (older seq) never overwrite newer state. */
   const apply = useCallback((view: RoomView) => {
@@ -75,6 +97,10 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     const channel = supabaseBrowser()
       .channel(roomChannel(code), { config: { broadcast: { self: false } } })
       .on("broadcast", { event: "update" }, ({ payload }) => onRemoteUpdate(payload as PublicUpdate | undefined))
+      .on("broadcast", { event: "chat" }, ({ payload }) => {
+        const m = payload as ChatMsg;
+        if (m?.text) setChat({ name: String(m.name).slice(0, 16), text: String(m.text).slice(0, 60), key: ++chatKey.current });
+      })
       .subscribe();
     channelRef.current = channel;
     return () => {
@@ -106,6 +132,13 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
       setBusy(false);
     }
     if (!gotView) await refresh();
+  };
+
+  const sendChat = (text: string) => {
+    const name = roomRef.current?.players.find((p) => p.id === playerId)?.name ?? "Player";
+    setChat({ name, text, key: ++chatKey.current });
+    setChatOpen(false);
+    channelRef.current?.send({ type: "broadcast", event: "chat", payload: { name, text } });
   };
 
   const leave = async (to = "/") => {
@@ -157,6 +190,31 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         onDraw={() => act({ type: "draw" })}
         onNextRound={() => send("next", { round: room.game!.round })}
         onLeave={() => leave()}
+        onChat={() => setChatOpen(true)}
+        extras={
+          <>
+            {chat && <ChatToast key={chat.key} msg={chat} />}
+            {chatOpen && (
+              <Modal>
+                <h2 className="text-2xl font-bold mb-4">Quick chat</h2>
+                <div className="grid grid-cols-2 gap-2">
+                  {CHAT_LINES.map((line) => (
+                    <button
+                      key={line}
+                      onClick={() => sendChat(line)}
+                      className="px-3 py-2.5 rounded-xl bg-white border-2 border-stone-300 font-semibold hover:border-emerald-500 hover:bg-emerald-50"
+                    >
+                      {line}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => setChatOpen(false)} className="mt-4 text-sm text-stone-500 underline">
+                  Close
+                </button>
+              </Modal>
+            )}
+          </>
+        }
         gameOverActions={
           <>
             {isHost && room.players.length >= 2 ? (
@@ -176,6 +234,28 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
   }
 
   return <Lobby room={room} busy={busy} error={error} onStart={() => send("start")} onLeave={leave} />;
+}
+
+function ChatToast({ msg }: { msg: ChatMsg }) {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setVisible(false), CHAT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  if (!visible) return null;
+  return (
+    <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 max-w-[90%] animate-pop">
+      <div className="flex items-center gap-2 bg-white text-stone-900 rounded-2xl shadow-xl px-4 py-2.5 border-2 border-emerald-400">
+        <span className="w-7 h-7 rounded-full bg-emerald-500 text-white text-sm font-bold flex items-center justify-center shrink-0">
+          {msg.name[0]?.toUpperCase()}
+        </span>
+        <p className="text-sm">
+          <span className="font-bold">{msg.name}: </span>
+          {msg.text}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function Lobby({

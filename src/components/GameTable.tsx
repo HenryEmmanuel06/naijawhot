@@ -71,11 +71,13 @@ interface Props {
   onDraw: () => void;
   onLeave: () => void;
   onNextRound: () => void;
+  onChat?: () => void;
   busy?: boolean;
+  extras?: React.ReactNode;
   gameOverActions?: React.ReactNode;
 }
 
-export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, busy, gameOverActions }: Props) {
+export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, onChat, busy, extras, gameOverActions }: Props) {
   const [whotCard, setWhotCard] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [soundOn, toggleSound] = useSoundEnabled();
@@ -139,6 +141,18 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
             )}
           </svg>
         </button>
+        {onChat && (
+          <button
+            onClick={onChat}
+            aria-label="Quick chat"
+            title="Quick chat"
+            className="w-10 h-10 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-white bg-gradient-to-b from-emerald-400 to-emerald-600"
+          >
+            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+              <path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+            </svg>
+          </button>
+        )}
         <span className="px-3 py-1 rounded-full bg-black/35 text-white text-xs sm:text-sm font-semibold border border-white/30">
           Round {view.round} · {VARIANT_LABELS[view.variant]}
         </span>
@@ -232,6 +246,8 @@ export default function GameTable({ view, onPlay, onDraw, onLeave, onNextRound, 
           </div>
         )}
       </div>
+
+      {extras}
 
       {whotCard && (
         <Modal>

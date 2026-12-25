@@ -9,7 +9,7 @@ import { usePlayerName } from "@/lib/storage";
 import GameTable from "./GameTable";
 import { btn, Choice, Logo, Panel, Screen, VariantChoice } from "./Shell";
 
-const BOT_NAMES = ["Zo", "Tunde", "Chioma"];
+const BOT_NAMES = ["Musa", "Tunde", "Chioma"];
 const ME = "me";
 
 export default function ComputerGame() {
