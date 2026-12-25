@@ -7,8 +7,10 @@ import { TABLE_THEMES } from "./whot/types";
 import { applyWordsAction, forfeitWords, newWordsGame, toWordsView } from "./words/engine";
 import { serverIsWord } from "./words/serverDict";
 import type { WordsAction, WordsState, WordsView } from "./words/types";
+import { applyPolyAction, forfeitPoly, newPolyGame, toPolyView } from "./poly/engine";
+import type { PolyAction, PolyState, PolyView } from "./poly/types";
 
-export type GameKind = "whot" | "words";
+export type GameKind = "whot" | "words" | "poly";
 
 const TABLE = "whot_rooms";
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -26,7 +28,7 @@ interface RoomPlayer {
 
 /** Before the game starts, `state` only holds the room settings ({ variant, theme, kind }). */
 type RoomSettings = { variant: Variant; theme?: TableTheme; kind?: GameKind };
-type StoredState = GameState | WordsState | RoomSettings;
+type StoredState = GameState | WordsState | PolyState | RoomSettings;
 
 interface RoomRow {
   code: string;
@@ -53,6 +55,7 @@ export interface RoomView {
   you: string;
   game: GameView | null;
   words: WordsView | null;
+  poly: PolyView | null;
 }
 
 export interface Credentials {
@@ -82,11 +85,14 @@ export async function handle<T>(fn: () => Promise<T>) {
 const cleanName = (name: unknown) => String(name ?? "").trim().slice(0, 16) || "Player";
 const cleanVariant = (v: unknown): Variant => (v === "highest" ? "highest" : "check");
 const cleanTheme = (v: unknown): TableTheme => (typeof v === "string" && v in TABLE_THEMES ? (v as TableTheme) : "wood");
-const cleanKind = (v: unknown): GameKind => (v === "words" ? "words" : "whot");
-const isStarted = (s: StoredState | null): s is GameState | WordsState => !!s && "players" in s;
+const cleanKind = (v: unknown): GameKind => (v === "words" || v === "poly" ? v : "whot");
+const isStarted = (s: StoredState | null): s is GameState | WordsState | PolyState => !!s && "players" in s;
 const wordsOf = (row: RoomRow): WordsState | null =>
   isStarted(row.state) && "kind" in row.state && row.state.kind === "words" ? row.state : null;
-const gameOf = (row: RoomRow): GameState | null => (isStarted(row.state) && !wordsOf(row) ? (row.state as GameState) : null);
+const polyOf = (row: RoomRow): PolyState | null =>
+  isStarted(row.state) && "kind" in row.state && row.state.kind === "poly" ? row.state : null;
+const gameOf = (row: RoomRow): GameState | null =>
+  isStarted(row.state) && !wordsOf(row) && !polyOf(row) ? (row.state as GameState) : null;
 const kindOf = (row: RoomRow): GameKind => cleanKind(row.state && "kind" in row.state ? row.state.kind : undefined);
 const variantOf = (row: RoomRow) => cleanVariant(row.state && "variant" in row.state ? row.state.variant : undefined);
 const themeOf = (row: RoomRow): TableTheme => (isStarted(row.state) ? row.state.theme : cleanTheme(row.state?.theme));
@@ -127,15 +133,18 @@ function auth(row: RoomRow, playerId: string, token: string) {
 
 function startPatch(row: RoomRow): Partial<RoomRow> {
   const players = row.players.filter((p) => !p.gone).map(({ id, name }) => ({ id, name }));
-  const state = kindOf(row) === "words" ? newWordsGame(players, themeOf(row)) : newGame(players, variantOf(row), themeOf(row));
+  const kind = kindOf(row);
+  const state =
+    kind === "words" ? newWordsGame(players, themeOf(row)) : kind === "poly" ? newPolyGame(players, themeOf(row)) : newGame(players, variantOf(row), themeOf(row));
   // Keep seq increasing across rematches so clients can drop stale updates.
-  state.seq = (gameOf(row)?.seq ?? wordsOf(row)?.seq ?? 0) + 1;
+  state.seq = (gameOf(row)?.seq ?? wordsOf(row)?.seq ?? polyOf(row)?.seq ?? 0) + 1;
   return { status: "playing", state };
 }
 
 function viewOf(row: RoomRow, playerId: string): RoomView {
   const game = gameOf(row);
   const words = wordsOf(row);
+  const poly = polyOf(row);
   return {
     code: row.code,
     kind: kindOf(row),
@@ -149,6 +158,7 @@ function viewOf(row: RoomRow, playerId: string): RoomView {
     theme: themeOf(row),
     game: game && game.players.some((p) => p.id === playerId) ? toView(game, playerId) : null,
     words: words && words.players.some((p) => p.id === playerId) ? toWordsView(words, playerId) : null,
+    poly: poly && poly.players.some((p) => p.id === playerId) ? toPolyView(poly, playerId) : null,
   };
 }
 
@@ -270,7 +280,7 @@ export async function startRoom(code: string, playerId: string, token: string) {
   return viewOf(row, playerId);
 }
 
-export async function act(code: string, playerId: string, token: string, action: GameAction | WordsAction) {
+export async function act(code: string, playerId: string, token: string, action: GameAction | WordsAction | PolyAction) {
   const row = await mutate(code, (r) => {
     auth(r, playerId, token);
     const words = wordsOf(r);
@@ -278,6 +288,12 @@ export async function act(code: string, playerId: string, token: string, action:
       if (r.status !== "playing") throw new HttpError(409, "Game is not in progress");
       const state = applyWordsAction(words, playerId, action as WordsAction, serverIsWord);
       return { state, status: state.over ? "finished" : "playing" };
+    }
+    const poly = polyOf(r);
+    if (poly) {
+      if (r.status !== "playing") throw new HttpError(409, "Game is not in progress");
+      const state = applyPolyAction(poly, playerId, action as PolyAction);
+      return { state, status: state.winnerId || state.phase === "over" ? "finished" : "playing" };
     }
     const game = gameOf(r);
     if (r.status !== "playing" || !game) throw new HttpError(409, "Game is not in progress");
@@ -300,7 +316,7 @@ export async function advanceRound(code: string, playerId: string, token: string
 function leavePatch(r: RoomRow, playerId: string): Partial<RoomRow> {
   const game = gameOf(r);
   const words = wordsOf(r);
-  const inGame = r.status === "playing" && !!(game ?? words)?.players.some((p) => p.id === playerId);
+  const inGame = r.status === "playing" && !!(game ?? words ?? polyOf(r))?.players.some((p) => p.id === playerId);
   const wasGone = r.players.find((p) => p.id === playerId)?.gone;
   // In-game leavers stay marked `gone` so they can come back as spectators;
   // pressing quit again (or leaving a lobby) removes them fully.
@@ -313,6 +329,11 @@ function leavePatch(r: RoomRow, playerId: string): Partial<RoomRow> {
   if (inGame && words) {
     const state = forfeitWords(words, playerId);
     return { players, host_id, state, status: state.over || !active.length ? "finished" : "playing" };
+  }
+  const poly = polyOf(r);
+  if (inGame && poly) {
+    const state = forfeitPoly(poly, playerId);
+    return { players, host_id, state, status: state.winnerId || !active.length ? "finished" : "playing" };
   }
   if (inGame && game) {
     const state = forfeit(game, playerId);

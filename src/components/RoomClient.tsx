@@ -1,7 +1,6 @@
 "use client";
 
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import type { RoomView } from "@/lib/rooms";
@@ -9,12 +8,19 @@ import { roomChannel, supabaseBrowser } from "@/lib/supabase/client";
 import { api, clearCreds, useCreds } from "@/lib/storage";
 import { mergePublic, optimisticView, publicUpdate, type PublicUpdate } from "@/lib/whot/sync";
 import { TABLE_THEMES, VARIANT_LABELS, type GameAction, type TableTheme, type Variant } from "@/lib/whot/types";
+import type { PolyAction } from "@/lib/poly/types";
 import { useDictionary } from "@/lib/words/dictionary";
 import type { WordsAction } from "@/lib/words/types";
+import { BusyButton, BusyLink } from "./Btn";
 import GameTable, { Modal } from "./GameTable";
 import MultiplayerMenu from "./MultiplayerMenu";
-import { btn, Logo, Panel, Screen, ThemeChoice, VariantChoice, WordsLogo } from "./Shell";
+import PolyTable from "./PolyTable";
+import { btn, Logo, Panel, PolyLogo, Screen, ThemeChoice, VariantChoice, WordsLogo } from "./Shell";
 import WordsTable from "./WordsTable";
+
+const KIND_NAME = { whot: "Naija Whot", words: "Naija Words", poly: "Naija Poly" } as const;
+const KIND_HOME = { whot: "/", words: "/words", poly: "/poly" } as const;
+const KIND_COMPUTER = { whot: "/computer", words: "/words/computer", poly: "/poly/computer" } as const;
 
 const POLL_MS = 2500;
 const noop = () => () => {};
@@ -62,8 +68,8 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
 
   /** Every view update goes through here so stale responses (older seq) never overwrite newer state. */
   const apply = useCallback((view: RoomView) => {
-    const cur = roomRef.current?.game ?? roomRef.current?.words;
-    const next = view.game ?? view.words;
+    const cur = roomRef.current?.game ?? roomRef.current?.words ?? roomRef.current?.poly;
+    const next = view.game ?? view.words ?? view.poly;
     if (cur && next && next.seq < cur.seq) return;
     roomRef.current = view;
     setRoom(view);
@@ -182,7 +188,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         if (s >= 15) map[p.id] = s;
       }
       setOffline(map);
-      const game = r.game ?? r.words;
+      const game = r.game ?? r.words ?? r.poly;
       if (game && !game.winnerId && !r.words?.over) {
         for (const [id, s] of Object.entries(map)) {
           if (s < 70 || game.eliminated.includes(id)) continue;
@@ -204,12 +210,12 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     channelRef.current?.send({ type: "broadcast", event: "chat", payload: { name, text } });
   };
 
-  const leave = async (to = "/") => {
+  const leave = async (to?: string) => {
     try {
       await send("leave");
     } finally {
       clearCreds(code);
-      router.push(to);
+      router.push(to ?? KIND_HOME[roomRef.current?.kind ?? "whot"]);
     }
   };
 
@@ -230,16 +236,16 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
         <Panel>
           <p className="text-center text-lg font-semibold">{error || "Connecting to room…"}</p>
           {error && (
-            <Link href="/" onClick={() => clearCreds(code)} className={`${btn.primary} text-center`}>
+            <BusyLink href="/" onClick={() => clearCreds(code)} className={`${btn.primary} text-center`}>
               Back home
-            </Link>
+            </BusyLink>
           )}
         </Panel>
       </Screen>
     );
   }
 
-  if (room.game || room.words) {
+  if (room.game || room.words || room.poly) {
     const isHost = room.hostId === room.you;
     const chatUi = (
       <>
@@ -294,17 +300,37 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     const gameOverActions = (
       <>
         {isHost && room.players.filter((p) => !p.gone).length >= 2 ? (
-          <button disabled={busy} onClick={() => send("start")} className={`${btn.primary} w-auto! px-6`}>
+          <BusyButton busy={busy} onClick={() => send("start")} className={`${btn.primary} w-auto! px-6`}>
             Play again
-          </button>
+          </BusyButton>
         ) : room.players.filter((p) => !p.gone).length >= 2 ? (
           <p className="w-full text-sm text-stone-600">Waiting for the host to start a rematch…</p>
         ) : null}
-        <button onClick={() => leave()} className={`${btn.ghost} w-auto! px-6`}>
+        <BusyButton busy={busy} onClick={() => leave()} className={`${btn.ghost} w-auto! px-6`}>
           Leave
-        </button>
+        </BusyButton>
       </>
     );
+
+    if (room.poly) {
+      return (
+        <PolyTable
+          view={room.poly}
+          busy={busy}
+          error={error}
+          onAction={(action: PolyAction) => {
+            if (inFlight.current > 0 || room.poly!.turnPlayerId !== room.you) return;
+            void send("action", { action });
+          }}
+          onLeave={() => leave()}
+          onChat={() => setChatOpen(true)}
+          offline={offline}
+          selfOffline={selfOffline}
+          extras={chatUi}
+          gameOverActions={gameOverActions}
+        />
+      );
+    }
 
     if (room.words) {
       return (
@@ -401,7 +427,7 @@ function Lobby({
   const [seconds, setSeconds] = useState(0);
   const isHost = room.hostId === room.you;
   const quick = room.mode === "quick";
-  const words = room.kind === "words";
+  const kind = room.kind;
 
   useEffect(() => {
     const t = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -410,7 +436,7 @@ function Lobby({
 
   const copy = async () => {
     const url = `${window.location.origin}/room/${room.code}`;
-    const text = `Join my ${words ? "Naija Words" : "Naija Whot"} game! Code: ${room.code}\n${url}`;
+    const text = `Join my ${KIND_NAME[kind]} game! Code: ${room.code}\n${url}`;
     try {
       if (navigator.share) await navigator.share({ text });
       else await navigator.clipboard.writeText(text);
@@ -423,7 +449,7 @@ function Lobby({
 
   return (
     <Screen>
-      {words ? <WordsLogo /> : <Logo />}
+      {kind === "words" ? <WordsLogo /> : kind === "poly" ? <PolyLogo /> : <Logo />}
       <Panel>
         {quick ? (
           <>
@@ -433,9 +459,9 @@ function Lobby({
             </div>
             <p className="text-center text-stone-600">Waiting {seconds}s</p>
             {seconds >= 20 && (
-              <button onClick={() => onLeave(words ? "/words/computer" : "/computer")} className={btn.primary}>
+              <BusyButton busy={busy} onClick={() => onLeave(KIND_COMPUTER[kind])} className={btn.primary}>
                 Play vs Computer instead
-              </button>
+              </BusyButton>
             )}
           </>
         ) : (
@@ -467,30 +493,30 @@ function Lobby({
             </div>
             {isHost ? (
               <div className="flex flex-col gap-3 bg-white/60 rounded-2xl p-3">
-                {!words && (
+                {kind === "whot" && (
                   <VariantChoice value={room.variant} onChange={(v) => onSettings(v, room.theme)} tournament={room.maxPlayers > 2} />
                 )}
                 <ThemeChoice value={room.theme} onChange={(t) => onSettings(room.variant, t)} />
               </div>
             ) : (
               <p className="text-center text-sm font-semibold text-maroon">
-                {words ? "Naija Words" : `Mode: ${VARIANT_LABELS[room.variant]}`} · Table: {TABLE_THEMES[room.theme]}
+                {kind === "whot" ? `Mode: ${VARIANT_LABELS[room.variant]}` : KIND_NAME[kind]} · Table: {TABLE_THEMES[room.theme]}
               </p>
             )}
             <p className="text-center text-sm text-stone-600">
               {room.players.length}/{room.maxPlayers} joined · the game starts automatically when everyone is in
             </p>
             {isHost && room.players.length >= 2 && room.players.length < room.maxPlayers && (
-              <button disabled={busy} onClick={onStart} className={btn.gold}>
+              <BusyButton busy={busy} onClick={onStart} className={btn.gold}>
                 Start now with {room.players.length} players
-              </button>
+              </BusyButton>
             )}
           </>
         )}
         {error && <p className="text-red-700 text-sm text-center">{error}</p>}
-        <button onClick={() => onLeave()} className={btn.ghost}>
+        <BusyButton busy={busy} onClick={() => onLeave()} className={btn.ghost}>
           Cancel
-        </button>
+        </BusyButton>
       </Panel>
     </Screen>
   );

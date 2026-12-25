@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Credentials, GameKind } from "@/lib/rooms";
 import { api, saveCreds, usePlayerName } from "@/lib/storage";
+import { BusyLink, Spinner } from "./Btn";
 import ResumeBanner from "./ResumeBanner";
 import { btn, NameInput, Panel } from "./Shell";
 
-const BASE: Record<GameKind, string> = { whot: "", words: "/words" };
+const BASE: Record<GameKind, string> = { whot: "", words: "/words", poly: "/poly" };
 
 const RULES = [
   ["1", "Hold On – you continue playing (go market if you can't)"],
@@ -57,21 +57,21 @@ export default function HomeMenu({ kind = "whot" }: { kind?: GameKind }) {
       <ResumeBanner />
       <NameInput value={name} onChange={setName} />
       <button onClick={quickPlay} disabled={busy} className={btn.gold}>
-        {busy ? "Finding a match…" : "Quick Play"}
+        {busy ? (
+          <span className="inline-flex items-center justify-center gap-2">
+            <Spinner className="w-4 h-4" /> Finding a match…
+          </span>
+        ) : (
+          "Quick Play"
+        )}
       </button>
-      <Link href={`${BASE[kind]}/computer`} className={`${btn.primary} text-center`}>
+      <BusyLink href={`${BASE[kind]}/computer`} className={`${btn.primary} text-center`}>
         Play vs Computer
-      </Link>
-      <Link href={`${BASE[kind]}/multiplayer`} className={`${btn.sky} text-center`}>
+      </BusyLink>
+      <BusyLink href={`${BASE[kind]}/multiplayer`} className={`${btn.sky} text-center`}>
         Multiplayer
-      </Link>
+      </BusyLink>
       {error && <p className="text-red-700 text-sm text-center">{error}</p>}
-      <Link
-        href={kind === "whot" ? "/words" : "/"}
-        className="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold text-center shadow-[0_4px_0_#065f46] active:translate-y-1 active:shadow-none transition"
-      >
-        {kind === "whot" ? "Play Naija Words (word game) →" : "← Back to Naija Whot"}
-      </Link>
       <button onClick={() => setShowRules((v) => !v)} className="text-sm font-semibold text-maroon underline">
         {showRules ? "Hide rules" : "How to play"}
       </button>
@@ -91,6 +91,18 @@ export default function HomeMenu({ kind = "whot" }: { kind?: GameKind }) {
             after six scoreless turns in a row. Leftover tiles are subtracted from each score.
           </p>
           <p>Tap a tile on your rack, then tap a square to place it. Tap a placed tile to take it back. On a computer you can drag tiles too.</p>
+        </div>
+      )}
+      {showRules && kind === "poly" && (
+        <div className="text-sm text-stone-700 flex flex-col gap-1.5">
+          <p>Roll the dice, move around Lagos and beyond, and buy every property you can. Last player with cash wins.</p>
+          <p>Unowned property can be bought for its price; landing on someone else&apos;s property costs you rent.</p>
+          <p>Own every property in a colour set and rent doubles!</p>
+          <p>
+            <b>Surprise</b> and <b>Blessing</b> cards move you, pay you, cost you – or send you to Kirikiri.
+          </p>
+          <p>In Kirikiri you can pay ₦50, use a free card, or try to roll doubles (3 attempts max).</p>
+          <p>If you can&apos;t pay, you&apos;re bankrupt and out – your properties go back to the bank.</p>
         </div>
       )}
       {showRules && kind === "whot" && (

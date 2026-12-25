@@ -5,6 +5,7 @@ import { installAudioUnlock, say, sfx, useSoundEnabled } from "@/lib/sound";
 import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
 import { evaluatePlay, PREMIUMS, resolvePlacements } from "@/lib/words/engine";
 import { CENTER, RACK_SIZE, SIZE, type Placement, type Premium, type Tile, type WordsAction, type WordsView } from "@/lib/words/types";
+import { BusyButton } from "./Btn";
 import { Modal, WifiOff } from "./GameTable";
 import { btn, THEME_CLASS } from "./Shell";
 
@@ -490,11 +491,11 @@ export default function WordsTable({
             <button onClick={() => setConfirm(null)} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
               Cancel
             </button>
-            <button
-              onClick={() => {
+            <BusyButton
+              onClick={async () => {
                 const c = confirm;
                 setConfirm(null);
-                if (c === "leave") onLeave();
+                if (c === "leave") await onLeave();
                 else {
                   recall();
                   onAction({ type: "pass" });
@@ -503,7 +504,7 @@ export default function WordsTable({
               className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold"
             >
               {confirm === "leave" ? "Leave" : "Pass"}
-            </button>
+            </BusyButton>
           </div>
         </Modal>
       )}

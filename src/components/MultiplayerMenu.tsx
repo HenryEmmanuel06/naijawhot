@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { Credentials, GameKind } from "@/lib/rooms";
 import { api, saveCreds, usePlayerName } from "@/lib/storage";
 import type { TableTheme, Variant } from "@/lib/whot/types";
+import { Spinner } from "./Btn";
 import ResumeBanner from "./ResumeBanner";
 import { btn, Choice, NameInput, Panel, ThemeChoice, VariantChoice } from "./Shell";
 
@@ -78,7 +79,13 @@ export default function MultiplayerMenu({ initialCode = "", kind = "whot" }: { i
           {kind === "whot" && <VariantChoice value={variant} onChange={setVariant} tournament={players > 2} />}
           <ThemeChoice value={theme} onChange={setTheme} />
           <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant, theme, kind })} className={btn.primary}>
-            {busy ? "Creating…" : "Create & get code"}
+            {busy ? (
+              <span className="inline-flex items-center justify-center gap-2">
+                <Spinner className="w-4 h-4" /> Creating…
+              </span>
+            ) : (
+              "Create & get code"
+            )}
           </button>
         </>
       ) : (
@@ -98,7 +105,13 @@ export default function MultiplayerMenu({ initialCode = "", kind = "whot" }: { i
             onClick={() => go(`/api/rooms/${cleanCode}/join`, {})}
             className={btn.sky}
           >
-            {busy ? "Joining…" : "Join game"}
+            {busy ? (
+              <span className="inline-flex items-center justify-center gap-2">
+                <Spinner className="w-4 h-4" /> Joining…
+              </span>
+            ) : (
+              "Join game"
+            )}
           </button>
         </>
       )}

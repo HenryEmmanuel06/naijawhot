@@ -1,6 +1,8 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { TABLE_THEMES, VARIANT_LABELS, type TableTheme, type Variant } from "@/lib/whot/types";
+import { BusyLink } from "./Btn";
 import { CardFace } from "./Card";
+import { GameSwitch } from "./GameSwitch";
 
 export const THEME_CLASS: Record<TableTheme, string> = {
   wood: "wood-table",
@@ -90,17 +92,43 @@ export function WordsLogo() {
   );
 }
 
+const POLY_STRIP = ["#955436", "#aae0fa", "#d93a96", "#f7922c", "#ed1b24", "#1fb25a", "#1e4e9c"];
+
+export function PolyLogo() {
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="flex items-end gap-1.5">
+        {POLY_STRIP.map((c, i) => (
+          <span
+            key={c}
+            style={{ background: c, transform: `translateY(${i % 2 ? -4 : 2}px) rotate(${(i - 3) * 4}deg)` }}
+            className="w-8 h-10 sm:w-9 sm:h-11 rounded-md border-2 border-white shadow-lg"
+          />
+        ))}
+        <span className="text-4xl sm:text-5xl leading-none -ml-1">⚀⚅</span>
+      </div>
+      <h1 className="text-5xl sm:text-6xl font-bold text-white text-outline tracking-tight">
+        Naija <span className="text-gold">Poly</span>
+      </h1>
+    </div>
+  );
+}
+
 export function Screen({ children, back }: { children: React.ReactNode; back?: boolean }) {
   return (
     <main className="wood-table min-h-dvh w-full flex flex-col items-center justify-center p-4 gap-8 relative">
       {back && (
-        <Link
-          href="/"
-          className="absolute top-4 left-4 px-4 py-2 rounded-full bg-black/30 text-white font-semibold border border-white/30 hover:bg-black/40"
-        >
-          ← Home
-        </Link>
+        <div className="absolute top-4 left-4 z-20">
+          <BusyLink href="/" className="px-4 py-2 rounded-full bg-black/30 text-white font-semibold border border-white/30 hover:bg-black/40">
+            ← Home
+          </BusyLink>
+        </div>
       )}
+      <div className="absolute top-4 right-4 z-20">
+        <Suspense fallback={null}>
+          <GameSwitch />
+        </Suspense>
+      </div>
       {children}
     </main>
   );

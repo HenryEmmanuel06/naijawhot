@@ -6,6 +6,7 @@ import type { GameView, OpponentView, PlayShape, SeatStatus } from "@/lib/whot/t
 import { PLAY_SHAPES, VARIANT_LABELS } from "@/lib/whot/types";
 import { useSoundEnabled } from "@/lib/sound";
 import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
+import { BusyButton } from "./Btn";
 import { CardBack, CardFace, ShapeIcon } from "./Card";
 import { THEME_CLASS } from "./Shell";
 import { useGameSounds } from "./useGameSounds";
@@ -347,9 +348,9 @@ export default function GameTable({
             <button onClick={() => setConfirmLeave(false)} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
               Stay
             </button>
-            <button onClick={onLeave} className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold">
+            <BusyButton onClick={onLeave} className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold">
               Leave
-            </button>
+            </BusyButton>
           </div>
         </Modal>
       )}
