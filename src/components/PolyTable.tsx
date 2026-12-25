@@ -287,7 +287,6 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [soundOn, toggleSound] = useSoundEnabled();
   usePolySounds(view, soundOn);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [mode, setMode] = useState<"build" | "manage" | null>(null);
   const [bid, setBid] = useState("");
   const [tradeOpen, setTradeOpen] = useState(false);
   const [inspect, setInspect] = useState<number | null>(null);
@@ -310,7 +309,6 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const offlineNow = Object.entries(offline).filter(([id, s]) => !view.eliminated.includes(id) && s >= 15);
   const turnName = view.turnPlayerId ? nameOf(view.turnPlayerId) : "";
   const buildable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => canBuild(view, view.you, i) && (me?.cash ?? 0) >= SHOP_COST[SPACES[i].group ?? "brown"]) : []);
-  const manageable = new Set(myTurn ? SPACES.map((_, i) => i).filter((i) => view.owners[i] === view.you && (view.shops[i] > 0 ? canSell(view, view.you, i) : true)) : []);
   const trade = view.trade;
   const tradeForMe = trade?.to === view.you;
   const myOffer = trade?.from === view.you;
@@ -336,15 +334,6 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   } as React.CSSProperties;
 
   const act = (a: PolyAction) => !busy && onAction(a);
-
-  const clickSpace = (i: number) => {
-    if (!myTurn || busy || !mode) return;
-    if (mode === "build" && buildable.has(i)) act({ type: "build", space: i });
-    if (mode === "manage" && manageable.has(i)) {
-      if (view.shops[i] > 0) act({ type: "sell", space: i });
-      else act({ type: view.mortgaged[i] ? "unmortgage" : "mortgage", space: i });
-    }
-  };
 
   const placeBid = (amount: number) => {
     act({ type: "bid", amount });
@@ -436,15 +425,14 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             const { side } = cellOf(i);
             const oid = view.owners[i];
             const corner = i === 0 || i === 10 || i === 20 || i === 30;
-            const tappable = (mode === "build" && buildable.has(i)) || (mode === "manage" && manageable.has(i));
+            const tappable = buildable.has(i);
             return (
               <div
                 key={i}
                 onClick={() => {
-                  if (mode) clickSpace(i);
-                  else if (IS_BUYABLE_IDX(i)) setInspect(i);
+                  if (IS_BUYABLE_IDX(i)) setInspect(i);
                 }}
-                role={tappable || IS_BUYABLE_IDX(i) ? "button" : undefined}
+                role={IS_BUYABLE_IDX(i) ? "button" : undefined}
                 className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${IS_BUYABLE_IDX(i) ? "cursor-pointer" : ""} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
                 style={{ gridRow: cellOf(i).row + 1, gridColumn: cellOf(i).col + 1 }}
                 title={view.mortgaged[i] ? `${SPACES[i].name} (mortgaged)` : SPACES[i].name}
@@ -657,14 +645,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             </button>
           )}
           {myTurn && buildable.size > 0 && (
-            <button onClick={() => setMode((m) => (m === "build" ? null : "build"))} className={`px-5 py-3 rounded-2xl font-bold ${mode === "build" ? "bg-emerald-500 text-white" : "bg-stone-200 text-stone-800"}`}>
-              {mode === "build" ? "Done building" : "Build shops"}
-            </button>
-          )}
-          {myTurn && manageable.size > 0 && (
-            <button onClick={() => setMode((m) => (m === "manage" ? null : "manage"))} className={`px-5 py-3 rounded-2xl font-bold ${mode === "manage" ? "bg-stone-500 text-white" : "bg-stone-200 text-stone-800"}`}>
-              {mode === "manage" ? "Done" : "Sell / Mortgage"}
-            </button>
+            <span className="px-4 py-2 rounded-full bg-emerald-500/90 text-white font-semibold text-sm self-center">You can build – tap a highlighted property</span>
           )}
           {myTurn && !trade && view.players.some((p) => p.id !== view.you && !p.out) && (
             <button onClick={() => { setTradeTo(view.players.find((p) => p.id !== view.you && !p.out)!.id); setGiveSet(new Set()); setTakeSet(new Set()); setGiveCash(""); setTakeCash(""); setGiveJail(false); setTakeJail(false); setTradeOpen(true); }} className="px-5 py-3 rounded-2xl bg-indigo-500 text-white font-bold">
@@ -678,11 +659,6 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 cancel
               </button>
             </span>
-          )}
-          {mode && myTurn && (
-            <p className="w-full text-center text-xs text-amber-100 text-outline">
-              {mode === "build" ? "Tap a highlighted property to build a shop or hotel" : "Tap one of your properties – sells a building if it has any, otherwise mortgages / unmortgages"}
-            </p>
           )}
           {!myTurn && <p className="text-sm text-amber-100 text-outline self-center">{watching ? "You are watching this game" : `Waiting for ${turnName}…`}</p>}
         </div>
