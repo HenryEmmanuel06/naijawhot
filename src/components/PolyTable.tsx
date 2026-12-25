@@ -418,36 +418,32 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           ←<span className="hidden sm:inline"> Leave</span>
         </button>
         <div className="flex gap-1.5 overflow-x-auto min-w-0">
-          {view.players.map((p, i) => (
-            <div
-              key={p.id}
-              className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border-2 shrink-0 ${view.turnPlayerId === p.id ? "bg-amber-50 border-gold animate-glow" : "bg-black/35 border-white/20 text-white"} ${p.out ? "opacity-50 line-through" : ""}`}
-            >
-              <span className="w-6 h-6 flex items-center justify-center">
-                <Piece kind={i} color={TOKEN_HEX[i % 4]} size={18} />
-              </span>
-              <span className={`text-xs font-semibold max-w-16 truncate ${view.turnPlayerId === p.id ? "text-stone-800" : ""}`}>{p.id === view.you ? "You" : p.name}</span>
-              {(offline[p.id] ?? 0) >= 15 && !p.out && (
-                <span className="text-red-400" title="Connection issue">
-                  <WifiOff />
+          {view.players.map((p, i) => {
+            const flash = floaters.filter((f) => f.player === p.id);
+            const flashGain = flash.some((f) => f.amount > 0);
+            return (
+              <div
+                key={p.id}
+                className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border-2 shrink-0 transition-colors duration-500 ${view.turnPlayerId === p.id ? "bg-amber-50 border-gold animate-glow" : "bg-black/35 border-white/20 text-white"} ${p.out ? "opacity-50 line-through" : ""} ${flash.length ? (flashGain ? "ring-2 ring-emerald-400 bg-emerald-500/25" : "ring-2 ring-red-400 bg-red-500/25") : ""}`}
+              >
+                <span className="w-6 h-6 flex items-center justify-center">
+                  <Piece kind={i} color={TOKEN_HEX[i % 4]} size={18} />
                 </span>
-              )}
-              <span className={`relative text-sm font-bold ${view.turnPlayerId === p.id ? "text-maroon" : "text-gold"}`}>
-                ₦{p.cash}
-                {floaters
-                  .filter((f) => f.player === p.id)
-                  .map((f) => (
-                    <span
-                      key={f.key}
-                      className={`absolute left-1/2 -translate-x-1/2 top-full font-black whitespace-nowrap animate-cash-float ${f.amount > 0 ? "text-emerald-300" : "text-red-400"}`}
-                      style={{ textShadow: "0 1px 3px rgba(0,0,0,.6)" }}
-                    >
-                      {f.amount > 0 ? "+" : "−"}₦{Math.abs(f.amount)}
-                    </span>
-                  ))}
-              </span>
-            </div>
-          ))}
+                <span className={`text-xs font-semibold max-w-16 truncate ${view.turnPlayerId === p.id ? "text-stone-800" : ""}`}>{p.id === view.you ? "You" : p.name}</span>
+                {(offline[p.id] ?? 0) >= 15 && !p.out && (
+                  <span className="text-red-400" title="Connection issue">
+                    <WifiOff />
+                  </span>
+                )}
+                <span className={`text-sm font-bold ${view.turnPlayerId === p.id ? "text-maroon" : "text-gold"}`}>₦{p.cash}</span>
+                {flash.map((f) => (
+                  <span key={f.key} className={`text-[11px] font-black whitespace-nowrap animate-pop ${f.amount > 0 ? "text-emerald-300" : "text-red-400"}`} style={{ textShadow: "0 1px 3px rgba(0,0,0,.6)" }}>
+                    {f.amount > 0 ? "+" : "−"}₦{Math.abs(f.amount)}
+                  </span>
+                ))}
+              </div>
+            );
+          })}
         </div>
         <div className="flex gap-1.5 shrink-0">
           {onChat && (
@@ -940,7 +936,12 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   </button>
                   <button
                     onClick={send}
-                    disabled={busy || (!giveSet.size && !takeSet.size && !Number(giveCash) && !Number(takeCash) && !giveJail && !takeJail)}
+                    disabled={
+                      busy ||
+                      (!giveSet.size && !Number(giveCash) && !giveJail) ||
+                      (!takeSet.size && !Number(takeCash) && !takeJail) ||
+                      (!giveSet.size && !takeSet.size && !giveJail && !takeJail && (!Number(giveCash) || !Number(takeCash)))
+                    }
                     className="px-5 py-2 rounded-xl bg-indigo-500 text-white font-semibold disabled:opacity-40"
                   >
                     Send offer

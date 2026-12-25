@@ -462,7 +462,9 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
       const takeJailFree = Math.max(0, Math.floor(Number(action.takeJailFree) || 0));
       const give = [...new Set(action.give ?? [])];
       const take = [...new Set(action.take ?? [])];
-      if (!give.length && !take.length && !giveCash && !takeCash && !giveJailFree && !takeJailFree) throw new PolyError("There's nothing in this offer");
+      if (!give.length && !giveCash && !giveJailFree) throw new PolyError("You're not offering anything");
+      if (!take.length && !takeCash && !takeJailFree) throw new PolyError("You're not asking for anything – both sides must give something");
+      if (give.concat(take).length === 0 && !giveJailFree && !takeJailFree && (giveCash === 0 || takeCash === 0)) throw new PolyError("Cash-for-cash trades need properties or cards on one side");
       if (give.some((i) => s.owners[i] !== p.id) || take.some((i) => s.owners[i] !== to.id)) throw new PolyError("Someone doesn't own one of those properties");
       if (give.concat(take).some((i) => s.shops[i] > 0)) throw new PolyError("Sell the buildings on those properties first");
       if (giveCash > p.cash || takeCash > to.cash || giveJailFree > p.jailFree || takeJailFree > to.jailFree) throw new PolyError("Someone can't afford that");
