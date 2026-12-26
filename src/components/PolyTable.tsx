@@ -380,8 +380,10 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
     }
     if (adds.length) {
       if (soundOn) {
-        const mine = adds.find((a) => a.player === view.you);
-        if (mine) sfx.cash(mine.amount > 0);
+        const paid = adds.some((a) => a.amount < 0);
+        const received = adds.some((a) => a.amount > 0);
+        if (paid) sfx.cash(false);
+        if (received) setTimeout(() => sfx.cash(true), paid ? 160 : 0);
       }
       // Pair losses with gains: rent/trades fly player→player, salary and bank
       // payouts fly out of the GO corner, payments to the bank fly into it.
@@ -426,6 +428,8 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const laps = Math.max(0, ...view.players.filter((p) => !p.out).map((p) => p.laps));
   const turnPos = view.players.find((p) => p.id === view.turnPlayerId)?.pos;
   const inDebt = !!me && me.cash < 0;
+  const canRollDice = myTurn && view.phase === "roll" && !busy && !inDebt;
+  const diceValues: [number, number] = view.dice ?? [1, 1];
 
   const status = view.winnerId
     ? "Game over"
@@ -477,7 +481,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             return (
               <div
                 key={p.id}
-                className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border-2 shrink-0 transition-colors duration-500 ${view.turnPlayerId === p.id ? "bg-amber-50 border-gold animate-glow" : "bg-black/35 border-white/20 text-white"} ${p.out ? "opacity-50 line-through" : ""} ${flash.length ? (flashGain ? "ring-2 ring-emerald-400 bg-emerald-500/25" : "ring-2 ring-red-400 bg-red-500/25") : ""}`}
+                className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border-2 shrink-0 transition-colors duration-500 ${view.turnPlayerId === p.id ? "bg-amber-50 border-gold animate-glow" : "bg-black/35 border-white/20 text-white"} ${p.out ? "opacity-50 line-through" : ""} ${flash.length ? `${flashGain ? "ring-2 ring-emerald-400 bg-emerald-500/25" : "ring-2 ring-red-400 bg-red-500/25"} animate-money-flash` : ""}`}
               >
                 <span className="w-6 h-6 flex items-center justify-center">
                   <Piece kind={i} color={TOKEN_HEX[i % 4]} size={18} />
@@ -490,7 +494,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 )}
                 <span className={`text-sm font-bold ${view.turnPlayerId === p.id ? "text-maroon" : "text-gold"} ${p.cash < 0 ? "text-red-400" : ""}`}>₦{p.cash}</span>
                 {flash.map((f) => (
-                  <span key={f.key} className={`text-[11px] font-black whitespace-nowrap animate-pop ${f.amount > 0 ? "text-emerald-300" : "text-red-400"}`} style={{ textShadow: "0 1px 3px rgba(0,0,0,.6)" }}>
+                  <span key={f.key} className={`text-[11px] font-black whitespace-nowrap animate-cash-float ${f.amount > 0 ? "text-emerald-300" : "text-red-400"}`} style={{ textShadow: "0 1px 3px rgba(0,0,0,.6)" }}>
                     {f.amount > 0 ? "+" : "−"}₦{Math.abs(f.amount)}
                   </span>
                 ))}
@@ -670,15 +674,24 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               </span>
             </div>
             <div className="relative flex flex-col items-center gap-1.5">
-              {view.dice && (
-                <div key={`${view.dice[0]}-${view.dice[1]}`} className="flex gap-3 animate-dice-tumble">
-                  <span style={{ transform: `rotate(${(view.dice[0] * 37) % 14 - 7}deg)` }}>
-                    <Dice v={view.dice[0]} size={46} />
-                  </span>
-                  <span style={{ transform: `rotate(${(view.dice[1] * 53) % 14 - 7}deg)` }}>
-                    <Dice v={view.dice[1]} size={46} />
-                  </span>
-                </div>
+              {(view.dice || (myTurn && view.phase === "roll")) && (
+                <button
+                  type="button"
+                  onClick={() => act({ type: "roll" })}
+                  disabled={!canRollDice}
+                  aria-label={me?.inJail ? "Roll for doubles" : "Roll dice"}
+                  title={canRollDice ? "Tap to roll the dice" : undefined}
+                  className={`rounded-xl p-1 transition-transform ${canRollDice ? "cursor-pointer animate-dice-ready hover:scale-110 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold" : "cursor-default"}`}
+                >
+                  <div key={`${view.seq}-${diceValues[0]}-${diceValues[1]}`} className={`flex gap-3 ${view.dice ? "animate-dice-tumble" : ""}`}>
+                    <span style={{ transform: `rotate(${(diceValues[0] * 37) % 14 - 7}deg)` }}>
+                      <Dice v={diceValues[0]} size={46} />
+                    </span>
+                    <span style={{ transform: `rotate(${(diceValues[1] * 53) % 14 - 7}deg)` }}>
+                      <Dice v={diceValues[1]} size={46} />
+                    </span>
+                  </div>
+                </button>
               )}
               {view.card && (
                 <p className={`text-center font-bold rounded-lg px-2 py-1 ${view.card.deck === "surprise" ? "bg-orange-100 text-orange-800" : "bg-amber-100 text-amber-800"}`} style={{ fontSize: "calc(var(--board) * 0.026)" }}>
