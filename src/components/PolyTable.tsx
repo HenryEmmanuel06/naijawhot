@@ -692,7 +692,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           ))}
         </div>
       </div>
-        {/* Owner tags at the top edge of each owned tile: red = yours, blue = theirs. */}
+        {/* Owner tags just outside the colour band of each owned tile: red = yours, blue = theirs. */}
         {SPACES.map((_, i) => {
           const oid = view.owners[i];
           if (!oid) return null;
@@ -710,14 +710,22 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
             transform: "translate(-50%, -50%)",
           };
-          // Position at the bottom edge of the tile (mirrored from top)
-          const bottomEdge = at(rowTop[row] + lane[row] - 0.12); // bottom of the tile
-          const topEdge = at(rowTop[row] - 0.12); // outside the tile at the top
+          // Colour band is 22% of the tile at the start. Position just outside it.
           const colCentre = at(centre[col]);
-          if (side === "t") Object.assign(style, { top: topEdge, left: colCentre });
-          else if (side === "b") Object.assign(style, { top: bottomEdge, left: colCentre });
-          else if (side === "l") Object.assign(style, { top: bottomEdge, left: at(centre[0]) }); // left lane: bottom position
-          else Object.assign(style, { top: bottomEdge, left: at(centre[10]) }); // right lane: bottom position
+          const rowCentre = at(rowTop[row] + lane[row] / 2);
+          if (side === "t") {
+            // Top tile: colour band at top, indicator just above it
+            Object.assign(style, { top: at(rowTop[row] + 0.22), left: colCentre });
+          } else if (side === "b") {
+            // Bottom tile: colour band at top (in CSS), indicator just above it
+            Object.assign(style, { top: at(rowTop[row] + 0.22), left: colCentre });
+          } else if (side === "l") {
+            // Left tile: colour band at left, indicator just to the left of it
+            Object.assign(style, { top: rowCentre, left: at(centre[0] - 0.22) });
+          } else {
+            // Right tile: colour band at right, indicator just to the right of it
+            Object.assign(style, { top: rowCentre, left: at(centre[10] + 0.22) });
+          }
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
       </div>
