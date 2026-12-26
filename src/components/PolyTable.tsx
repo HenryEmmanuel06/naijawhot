@@ -722,7 +722,11 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             // Top row: the inner edge is the bottom edge, equivalent to the bottom row's inner edge.
             Object.assign(style, { top: at(rowTop[row] + lane[row] + 0.15), left: colCentre });
           } else {
-            Object.assign(style, { top: at(rowTop[row] - 0.15), left: colCentre });
+            Object.assign(style, {
+              top: at(rowTop[row] + 0.25),
+              left: colCentre,
+              transform: "translate(-50%, -50%) rotate(90deg)",
+            });
           }
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
