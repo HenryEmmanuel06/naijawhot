@@ -444,7 +444,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           : `${turnName}'s turn`;
 
   const boardStyle = {
-    "--board": "min(97vw, calc(100dvh - 285px), 860px)",
+    "--board": "min(94vw, calc(100dvh - 285px), 860px)",
     "--cell": "calc(var(--board) / 11.6)",
   } as React.CSSProperties;
 
