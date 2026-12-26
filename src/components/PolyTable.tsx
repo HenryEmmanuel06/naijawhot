@@ -721,11 +721,9 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           } else if (side === "t") {
             // Top row: the inner edge is the bottom edge, equivalent to the bottom row's inner edge.
             Object.assign(style, { top: at(rowTop[row] + lane[row] + 0.15), left: colCentre });
-          } else if (side === "l") {
-            // Left-side labels are rotated 180 degrees, so their title starts at the bottom of the tile.
-            Object.assign(style, { top: at(rowTop[row] + lane[row] + 0.15), left: at(lane[0]) });
           } else {
-            Object.assign(style, { top: at(rowTop[row] - 0.15), left: at(rowTop[10]) });
+            // Center the horizontal tag over the physical top edge of each side tile.
+            Object.assign(style, { top: at(rowTop[row] - 0.15), left: colCentre });
           }
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
