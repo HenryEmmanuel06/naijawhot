@@ -710,12 +710,12 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
             transform: "translate(-50%, -50%)",
           };
-          // Always position at the top edge of the tile
-          const topEdge = at(rowTop[row] + 0.12);
+          // Always position at the top edge of the tile, just outside
+          const topEdge = at(rowTop[row] - 0.12); // outside the tile at the top
           const colCentre = at(centre[col]);
           if (side === "t" || side === "b") Object.assign(style, { top: topEdge, left: colCentre });
-          else if (side === "l") Object.assign(style, { top: topEdge, left: at(0.12) });
-          else Object.assign(style, { top: topEdge, left: at(11.48) });
+          else if (side === "l") Object.assign(style, { top: topEdge, left: colCentre }); // left lane: use centre col instead of left edge
+          else Object.assign(style, { top: topEdge, left: colCentre }); // right lane: use centre col instead of right edge
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
       </div>
