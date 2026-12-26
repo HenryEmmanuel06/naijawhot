@@ -99,7 +99,7 @@ function Opponent({
 
 type CardPoint = { x: number; y: number };
 type CardFlight =
-  | { id: number; kind: "play"; card: Card; from: CardPoint; to: CardPoint; delay: number }
+  | { id: number; kind: "play"; card: Card; requestedShape: PlayShape | null; from: CardPoint; to: CardPoint; delay: number }
   | { id: number; kind: "draw"; from: CardPoint; to: CardPoint; delay: number };
 
 function FlyingCard({ flight, onComplete }: { flight: CardFlight; onComplete: (flight: CardFlight) => void }) {
@@ -135,7 +135,18 @@ function FlyingCard({ flight, onComplete }: { flight: CardFlight; onComplete: (f
         transition: `transform 680ms cubic-bezier(0.2, 0.75, 0.25, 1) ${flight.delay}ms`,
       }}
     >
-      {flight.kind === "play" ? <CardFace card={flight.card} size="md" /> : <CardBack size="lg" />}
+      {flight.kind === "play" ? (
+        <div className="relative">
+          <CardFace card={flight.card} size="md" />
+          {flight.requestedShape && (
+            <div className="absolute -top-3 -right-3 z-10 bg-gold text-maroon rounded-full p-1.5 border-2 border-white shadow flex items-center gap-1">
+              <ShapeIcon shape={flight.requestedShape} className="w-6 h-6" />
+            </div>
+          )}
+        </div>
+      ) : (
+        <CardBack size="lg" />
+      )}
     </div>
   );
 }
@@ -177,6 +188,7 @@ export default function GameTable({
   const [flyingTopId, setFlyingTopId] = useState<string | null>(null);
   const [whotCard, setWhotCard] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [showCardHints, setShowCardHints] = useState(true);
   const [soundOn, toggleSound] = useSoundEnabled();
   useGameSounds(view, soundOn);
   const myTurn = view.turnPlayerId === view.you;
@@ -226,7 +238,15 @@ export default function GameTable({
       cardToStack = previous.top;
       const from = pile ? sourceFor(previous.turnPlayerId) : null;
       if (from && pile) {
-        flights.push({ id: ++flightId.current, kind: "play", card: view.top, from, to: pile, delay: 0 });
+        flights.push({
+          id: ++flightId.current,
+          kind: "play",
+          card: view.top,
+          requestedShape: view.requestedShape,
+          from,
+          to: pile,
+          delay: 0,
+        });
         nextFlyingTopId = view.top.id;
       }
     }
@@ -392,7 +412,7 @@ export default function GameTable({
                 <CardFace card={view.top} size="md" />
               </div>
               {view.requestedShape && (
-                <div className="absolute -top-3 -right-3 bg-gold text-maroon rounded-full p-1.5 border-2 border-white shadow animate-pop flex items-center gap-1">
+                <div className="absolute -top-3 -right-3 z-20 bg-gold text-maroon rounded-full p-1.5 border-2 border-white shadow animate-pop flex items-center gap-1">
                   <ShapeIcon shape={view.requestedShape} className="w-6 h-6" />
                 </div>
               )}
@@ -430,16 +450,23 @@ export default function GameTable({
             <div data-card-source={view.hand.length > 0 ? view.you : undefined} className="flex -space-x-6 sm:-space-x-4">
               {view.hand.map((c) => {
                 const ok = playable.has(c.id);
+                const highlight = showCardHints && ok;
                 return (
                   <button
                     key={c.id}
                     onClick={() => clickCard(c.id)}
                     title={CARD_LABELS[c.number]}
                     className={`shrink-0 transition-transform duration-150 ${
-                      ok ? "-translate-y-3 hover:-translate-y-6 cursor-pointer" : myTurn ? "opacity-60 cursor-not-allowed" : "cursor-default"
+                      highlight
+                        ? "-translate-y-3 hover:-translate-y-6 cursor-pointer"
+                        : ok
+                          ? "cursor-pointer"
+                          : showCardHints && myTurn
+                            ? "opacity-60 cursor-not-allowed"
+                            : "cursor-default"
                     }`}
                   >
-                    <div className={`rounded-lg ${ok ? "ring-4 ring-gold" : ""}`}>
+                    <div className={`rounded-lg ${highlight ? "ring-4 ring-gold" : ""}`}>
                       <CardFace card={c} size="md" />
                     </div>
                   </button>
@@ -479,11 +506,26 @@ export default function GameTable({
 
       {confirmLeave && (
         <Modal>
-          <h2 className="text-2xl font-bold mb-1">Leave this game?</h2>
+          <h2 className="text-2xl font-bold mb-1">Game menu</h2>
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-stone-100 p-3 my-4 text-left">
+            <div>
+              <p className="font-semibold">Playable-card hints</p>
+              <p className="text-sm text-stone-600">Highlight cards you can play</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Playable-card hints"
+              aria-pressed={showCardHints}
+              onClick={() => setShowCardHints((current) => !current)}
+              className={`min-w-16 rounded-full px-4 py-2 font-bold ${showCardHints ? "bg-emerald-600 text-white" : "bg-stone-300 text-stone-700"}`}
+            >
+              {showCardHints ? "On" : "Off"}
+            </button>
+          </div>
           {!watching && !view.winnerId && <p className="text-sm text-stone-600 mb-4">Leaving counts as losing this round.</p>}
           <div className="flex gap-3 justify-center mt-3">
             <button onClick={() => setConfirmLeave(false)} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
-              Stay
+              Continue playing
             </button>
             <BusyButton onClick={onLeave} className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold">
               Leave
