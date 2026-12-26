@@ -702,13 +702,15 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           const style: React.CSSProperties = {
             position: "absolute",
             zIndex: 10,
+            display: "block",
             width: "calc(var(--cell) * 0.5)",
             height: "calc(var(--cell) * 0.18)",
+            aspectRatio: "2.777",
             background: isMine ? "#dc2626" : "#2563eb",
             borderRadius: "3px",
             border: "2px solid white",
             boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
-            transform: "translate(-50%, -50%)",
+            transform: "translate(-50%, -50%) rotate(0deg)",
             writingMode: "horizontal-tb",
             whiteSpace: "nowrap",
           };
