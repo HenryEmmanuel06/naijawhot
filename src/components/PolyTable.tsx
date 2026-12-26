@@ -714,8 +714,8 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           const topEdge = at(rowTop[row] - 0.12); // outside the tile at the top
           const colCentre = at(centre[col]);
           if (side === "t" || side === "b") Object.assign(style, { top: topEdge, left: colCentre });
-          else if (side === "l") Object.assign(style, { top: topEdge, left: at(0.4) }); // left lane: smaller adjustment
-          else Object.assign(style, { top: topEdge, left: at(11.2) }); // right lane: smaller adjustment
+          else if (side === "l") Object.assign(style, { top: topEdge, left: at(centre[0]) }); // left lane: centre of column 0
+          else Object.assign(style, { top: topEdge, left: at(centre[10]) }); // right lane: centre of column 10
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
       </div>
