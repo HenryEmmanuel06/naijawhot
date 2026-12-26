@@ -590,13 +590,8 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 )}
                 {oid && (
                   <>
-                    {/* Owner tint wash + a coloured badge at the top-right corner of the cell. */}
+                    {/* Owner tint wash */}
                     <span className="absolute inset-0 pointer-events-none" style={{ background: TOKEN_HEX[idxOf(oid) % 4], opacity: 0.13 }} />
-                    <span
-                      className="absolute top-[3%] right-[3%] w-[15%] aspect-square rounded-[2px] border border-white shadow pointer-events-none"
-                      style={{ background: TOKEN_HEX[idxOf(oid) % 4] }}
-                      title={nameOf(oid)}
-                    />
                   </>
                 )}
                 {view.mortgaged[i] && (
@@ -665,6 +660,36 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 </span>
               </span>
             </div>
+            {/* Owner indicators on the outer edge of the board */}
+            {SPACES.map((_, i) => {
+              const oid = view.owners[i];
+              if (!oid) return null;
+              const { row, col, side } = cellOf(i);
+              // Position on the outer edge: top of row 0, bottom of row 10, left of col 0, right of col 10
+              const style: React.CSSProperties = {
+                position: "absolute",
+                zIndex: 10,
+                width: "calc(var(--cell) * 0.8)",
+                height: "calc(var(--cell) * 0.22)",
+                background: TOKEN_HEX[idxOf(oid) % 4],
+                borderRadius: "4px",
+                border: "2px solid white",
+                boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
+                transform: "translate(-50%, -50%)",
+              };
+              if (side === "t") {
+                Object.assign(style, { top: "calc(var(--cell) * -0.11)", left: `calc(var(--cell) * ${col + 0.5})` });
+              } else if (side === "b") {
+                Object.assign(style, { top: "calc(var(--cell) * 11.11)", left: `calc(var(--cell) * ${col + 0.5})` });
+              } else if (side === "l") {
+                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * -0.11)" });
+              } else {
+                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * 11.11)" });
+              }
+              return (
+                <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />
+              );
+            })}
             <div className="relative flex flex-col items-center gap-1.5">
               {view.dice && (
                 <div key={`${view.dice[0]}-${view.dice[1]}`} className="flex gap-3 animate-dice-tumble">
