@@ -609,6 +609,24 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                     style={{ background: "repeating-linear-gradient(45deg, rgba(87,83,78,.3) 0 5px, transparent 5px 10px)" }}
                   />
                 )}
+                {oid && (side === "l" || side === "r") && (
+                  <span
+                    className="absolute pointer-events-none"
+                    style={{
+                      zIndex: 10,
+                      top: "8%",
+                      left: "50%",
+                      width: "calc(var(--cell) * 0.5)",
+                      height: "calc(var(--cell) * 0.18)",
+                      background: oid === view.you ? "#dc2626" : "#2563eb",
+                      borderRadius: "3px",
+                      border: "2px solid white",
+                      boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
+                      transform: "translate(-50%, -50%)",
+                    }}
+                    title={nameOf(oid)}
+                  />
+                )}
                 {view.players.filter((_, pi) => (disp[pi] ?? view.players[pi].pos) === i).length > 0 && (
                   <span className="absolute inset-x-0 bottom-[10%] flex justify-center items-end">
                     {view.players
@@ -715,19 +733,14 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             whiteSpace: "nowrap",
           };
           const colCentre = at(centre[col]);
-          const rowCentre = at(rowTop[row] + lane[row] / 2);
           if (side === "b") {
             // Bottom row: keep the existing placement above the deed title.
             Object.assign(style, { top: at(rowTop[row] - 0.15), left: colCentre });
           } else if (side === "t") {
             // Top row: the inner edge is the bottom edge, equivalent to the bottom row's inner edge.
             Object.assign(style, { top: at(rowTop[row] + lane[row] + 0.15), left: colCentre });
-          } else if (side === "l") {
-            // Left side: sit outside the tile's inner (right) edge.
-            Object.assign(style, { top: rowCentre, left: at(col + lane[col] + 0.15) });
           } else {
-            // Right side: sit outside the tile's inner (left) edge.
-            Object.assign(style, { top: rowCentre, left: at(col - 0.15) });
+            return null;
           }
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
