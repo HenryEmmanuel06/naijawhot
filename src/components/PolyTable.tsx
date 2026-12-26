@@ -588,6 +588,26 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   </span>
                 )}
                 <CellBody sp={SPACES[i]} i={i} side={side} />
+                {oid && (side === "l" || side === "r") && (
+                  <span
+                    className="absolute z-10 pointer-events-none"
+                    style={{
+                      top: 0,
+                      left: "50%",
+                      display: "block",
+                      width: "calc(var(--cell) * 0.5)",
+                      height: "calc(var(--cell) * 0.18)",
+                      background: oid === view.you ? "#dc2626" : "#2563eb",
+                      borderRadius: "3px",
+                      border: "2px solid white",
+                      boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
+                      transform: "translateX(-50%) rotate(0deg)",
+                      writingMode: "horizontal-tb",
+                      whiteSpace: "nowrap",
+                    }}
+                    title={nameOf(oid)}
+                  />
+                )}
                 {view.mortgaged[i] && (
                   <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <span
@@ -722,8 +742,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             // Top row: the inner edge is the bottom edge, equivalent to the bottom row's inner edge.
             Object.assign(style, { top: at(rowTop[row] + lane[row] + 0.15), left: colCentre });
           } else {
-            // Center the horizontal tag over the physical top edge of each side tile.
-            Object.assign(style, { top: at(rowTop[row] - 0.15), left: colCentre });
+            return null;
           }
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
