@@ -567,17 +567,17 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   if (IS_BUYABLE_IDX(i)) setInspect(i);
                 }}
                 role={IS_BUYABLE_IDX(i) ? "button" : undefined}
-                className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" || side === "t" ? "flex-col-reverse" : "flex-col"} ${IS_BUYABLE_IDX(i) ? "cursor-pointer" : ""} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${turnPos === i ? "ring-2 ring-inset ring-yellow-300 animate-pulse" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
+                className={`relative overflow-hidden border border-[#4a6b52] bg-[#cde6d0] flex ${side === "l" ? "flex-row-reverse" : side === "r" ? "flex-row" : side === "t" ? "flex-col-reverse" : "flex-col"} ${IS_BUYABLE_IDX(i) ? "cursor-pointer" : ""} ${view.pendingBuy === i ? "ring-4 ring-inset ring-gold animate-glow" : ""} ${tappable ? "ring-2 ring-inset ring-emerald-500 cursor-pointer" : ""} ${turnPos === i ? "ring-2 ring-inset ring-yellow-300 animate-pulse" : ""} ${corner ? "bg-[#b9d4bc]" : ""} ${view.mortgaged[i] ? "opacity-70" : ""}`}
                 style={{ gridRow: cellOf(i).row + 1, gridColumn: cellOf(i).col + 1 }}
                 title={view.mortgaged[i] ? `${SPACES[i].name} (mortgaged)` : SPACES[i].name}
               >
                 {SPACES[i].group && (
                   <span
                     style={{ background: view.mortgaged[i] ? "#78716c" : GROUP_HEX[SPACES[i].group!] }}
-                    className="relative shrink-0 h-[22%] w-full border-b border-black/20"
+                    className={`relative shrink-0 ${side === "l" || side === "r" ? "w-[22%] h-full" : "h-[22%] w-full"} border-b border-black/20`}
                   >
                     {(view.shops[i] ?? 0) > 0 && (
-                      <span className="absolute inset-x-0 flex justify-center gap-[2px] top-1/2 -translate-y-1/2">
+                      <span className={`absolute flex gap-[2px] ${side === "l" || side === "r" ? "flex-col inset-y-0 justify-center left-1/2 -translate-x-1/2" : "inset-x-0 justify-center top-1/2 -translate-y-1/2"}`}>
                         {view.shops[i] >= 5 ? (
                           <HouseSvg hotel size="calc(var(--cell) * 0.3)" />
                         ) : (
@@ -721,10 +721,16 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           } else if (side === "t") {
             // Top row: the inner edge is the bottom edge, equivalent to the bottom row's inner edge.
             Object.assign(style, { top: at(rowTop[row] + lane[row] + 0.15), left: colCentre });
+          } else if (side === "l") {
+            Object.assign(style, {
+              top: at(rowTop[row] + 0.5),
+              left: at(lane[0] + 0.15),
+              transform: "translate(-50%, -50%) rotate(90deg)",
+            });
           } else {
             Object.assign(style, {
-              top: at(rowTop[row] + 0.25),
-              left: colCentre,
+              top: at(rowTop[row] + 0.5),
+              left: at(rowTop[10] - 0.15),
               transform: "translate(-50%, -50%) rotate(90deg)",
             });
           }
