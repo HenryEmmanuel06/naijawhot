@@ -451,6 +451,8 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   // Column/row centre positions in cell units (outer lanes are 1.3 cells wide).
   const lane = [1.3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.3];
   const centre = lane.map((_, i) => lane.slice(0, i).reduce((a, b) => a + b, 0) + lane[i] / 2);
+  // Top edge of each row (for side-lane indicators)
+  const rowTop = lane.map((_, i) => lane.slice(0, i).reduce((a, b) => a + b, 0));
 
   const act = (a: PolyAction) => !busy && onAction(a);
 
@@ -705,13 +707,13 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
             transform: "translate(-50%, -50%)",
           };
-          // Position at the top edge of the tile's row
-          const rowTop = at(row - 0.55);
+          // Position at the top edge of the tile's row for side lanes
+          const topEdge = at(rowTop[row]);
           const colCentre = at(centre[col]);
           if (side === "t") Object.assign(style, { top: at(-0.12), left: colCentre });
           else if (side === "b") Object.assign(style, { top: at(11.85), left: colCentre });
-          else if (side === "l") Object.assign(style, { top: rowTop, left: at(-0.12) });
-          else Object.assign(style, { top: rowTop, left: at(11.85) });
+          else if (side === "l") Object.assign(style, { top: topEdge, left: at(-0.12) });
+          else Object.assign(style, { top: topEdge, left: at(11.85) });
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
       </div>
