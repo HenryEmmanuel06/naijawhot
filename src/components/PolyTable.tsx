@@ -709,6 +709,8 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             border: "2px solid white",
             boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
             transform: "translate(-50%, -50%)",
+            writingMode: "horizontal-tb",
+            whiteSpace: "nowrap",
           };
           const colCentre = at(centre[col]);
           const rowCentre = at(rowTop[row] + lane[row] / 2);
