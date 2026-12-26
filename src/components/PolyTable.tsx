@@ -590,8 +590,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 )}
                 {oid && (
                   <>
-                    {/* Owner red tint wash */}
-                    <span className="absolute inset-0 pointer-events-none" style={{ background: "#dc2626", opacity: 0.12 }} />
+                    {/* No tint wash inside the cell — use outer-edge indicator instead */}
                   </>
                 )}
                 {view.mortgaged[i] && (
@@ -665,16 +664,17 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               const oid = view.owners[i];
               if (!oid) return null;
               const { row, col, side } = cellOf(i);
-              // Bold red tag on the outer edge
+              const isMine = oid === view.you;
+              // Red for your properties, blue for others
               const style: React.CSSProperties = {
                 position: "absolute",
                 zIndex: 10,
                 width: "calc(var(--cell) * 1.2)",
                 height: "calc(var(--cell) * 0.35)",
-                background: "#dc2626",
+                background: isMine ? "#dc2626" : "#2563eb",
                 borderRadius: "6px",
                 border: "3px solid white",
-                boxShadow: "0 0 12px rgba(220,38,38,0.6), 0 0 4px rgba(255,255,255,0.8)",
+                boxShadow: isMine ? "0 0 12px rgba(220,38,38,0.6), 0 0 4px rgba(255,255,255,0.8)" : "0 0 12px rgba(37,99,235,0.6), 0 0 4px rgba(255,255,255,0.8)",
                 transform: "translate(-50%, -50%)",
               };
               if (side === "t") {
