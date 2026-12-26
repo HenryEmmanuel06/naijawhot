@@ -448,6 +448,10 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
     "--cell": "calc(var(--board) / 11.6)",
   } as React.CSSProperties;
 
+  // Column/row centre positions in cell units (outer lanes are 1.3 cells wide).
+  const lane = [1.3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.3];
+  const centre = lane.map((_, i) => lane.slice(0, i).reduce((a, b) => a + b, 0) + lane[i] / 2);
+
   const act = (a: PolyAction) => !busy && onAction(a);
 
   const placeBid = (amount: number) => {
@@ -535,7 +539,8 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
         )}
       </div>
 
-      <div className="p-1.5 rounded-lg bg-[#14532d] shadow-2xl" style={{ width: "calc(var(--board) + 12px)" }}>
+      <div className="relative" style={{ width: "calc(var(--board) + 12px)" }}>
+      <div className="p-1.5 rounded-lg bg-[#14532d] shadow-2xl">
         <div
           className="grid gap-0 relative"
           style={{
@@ -659,37 +664,6 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 </span>
               </span>
             </div>
-            {/* Owner indicators on the outer edge of the board */}
-            {SPACES.map((_, i) => {
-              const oid = view.owners[i];
-              if (!oid) return null;
-              const { row, col, side } = cellOf(i);
-              const isMine = oid === view.you;
-              // Red for your properties, blue for others
-              const style: React.CSSProperties = {
-                position: "absolute",
-                zIndex: 10,
-                width: "calc(var(--cell) * 1.2)",
-                height: "calc(var(--cell) * 0.35)",
-                background: isMine ? "#dc2626" : "#2563eb",
-                borderRadius: "6px",
-                border: "3px solid white",
-                boxShadow: isMine ? "0 0 12px rgba(220,38,38,0.6), 0 0 4px rgba(255,255,255,0.8)" : "0 0 12px rgba(37,99,235,0.6), 0 0 4px rgba(255,255,255,0.8)",
-                transform: "translate(-50%, -50%)",
-              };
-              if (side === "t") {
-                Object.assign(style, { top: "calc(var(--cell) * -0.17)", left: `calc(var(--cell) * ${col + 0.5})` });
-              } else if (side === "b") {
-                Object.assign(style, { top: "calc(var(--cell) * 11.17)", left: `calc(var(--cell) * ${col + 0.5})` });
-              } else if (side === "l") {
-                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * -0.17)" });
-              } else {
-                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * 11.17)" });
-              }
-              return (
-                <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />
-              );
-            })}
             <div className="relative flex flex-col items-center gap-1.5">
               {view.dice && (
                 <div key={`${view.dice[0]}-${view.dice[1]}`} className="flex gap-3 animate-dice-tumble">
@@ -712,6 +686,34 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             <FlyCoin key={c.key} from={c.from} to={c.to} />
           ))}
         </div>
+      </div>
+        {/* Owner tags just outside each owned tile: red = yours, blue = theirs. */}
+        {SPACES.map((_, i) => {
+          const oid = view.owners[i];
+          if (!oid) return null;
+          const { row, col, side } = cellOf(i);
+          const isMine = oid === view.you;
+          const at = (v: number) => `calc(6px + var(--cell) * ${v})`;
+          const horizontal = side === "t" || side === "b";
+          const style: React.CSSProperties = {
+            position: "absolute",
+            zIndex: 10,
+            width: horizontal ? "calc(var(--cell) * 1.25)" : "calc(var(--cell) * 0.4)",
+            height: horizontal ? "calc(var(--cell) * 0.4)" : "calc(var(--cell) * 1.25)",
+            background: isMine ? "#dc2626" : "#2563eb",
+            borderRadius: "6px",
+            border: "3px solid white",
+            boxShadow: isMine
+              ? "0 0 14px rgba(220,38,38,0.7), 0 0 4px rgba(255,255,255,0.9)"
+              : "0 0 14px rgba(37,99,235,0.7), 0 0 4px rgba(255,255,255,0.9)",
+            transform: "translate(-50%, -50%)",
+          };
+          if (side === "t") Object.assign(style, { top: at(-0.25), left: at(centre[col]) });
+          else if (side === "b") Object.assign(style, { top: at(11.85), left: at(centre[col]) });
+          else if (side === "l") Object.assign(style, { top: at(centre[row]), left: at(-0.25) });
+          else Object.assign(style, { top: at(centre[row]), left: at(11.85) });
+          return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
+        })}
       </div>
 
       {/* Game log lives under the board, not on it. */}
