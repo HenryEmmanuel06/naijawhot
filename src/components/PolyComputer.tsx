@@ -89,7 +89,10 @@ export default function PolyComputer() {
     <PolyTable
       view={toPolyView(game, ME)}
       onAction={act}
-      onLeave={() => router.push("/poly")}
+      onLeave={() => {
+        setGame(null);
+        router.push("/poly");
+      }}
       gameOverActions={
         <>
           <button onClick={start} className={`${btn.primary} w-auto! px-6`}>
