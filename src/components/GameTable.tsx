@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CARD_LABELS, playableIds } from "@/lib/whot/engine";
-import type { GameView, OpponentView, PlayShape, SeatStatus } from "@/lib/whot/types";
+import type { Card, GameView, OpponentView, PlayShape, SeatStatus } from "@/lib/whot/types";
 import { PLAY_SHAPES, VARIANT_LABELS } from "@/lib/whot/types";
 import { useSoundEnabled } from "@/lib/sound";
 import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
@@ -86,13 +86,56 @@ function Opponent({
 }) {
   const shown = Math.min(opp.count, vertical ? 6 : 8);
   return (
-    <div className={`flex items-center gap-2 ${vertical ? "flex-col" : "flex-col-reverse sm:flex-row"}`}>
+    <div data-card-source={opp.id} className={`flex items-center gap-2 ${vertical ? "flex-col" : "flex-col-reverse sm:flex-row"}`}>
       <div className={`flex ${vertical ? "flex-col -space-y-10" : "-space-x-6 sm:-space-x-5"}`}>
         {Array.from({ length: shown }, (_, i) => (
           <CardBack key={i} size="sm" />
         ))}
       </div>
       <Avatar name={opp.name} count={opp.count} active={active} idx={idx} status={opp.status} offline={offline} />
+    </div>
+  );
+}
+
+type CardPoint = { x: number; y: number };
+type CardFlight =
+  | { id: number; kind: "play"; card: Card; from: CardPoint; to: CardPoint; delay: number }
+  | { id: number; kind: "draw"; from: CardPoint; to: CardPoint; delay: number };
+
+function FlyingCard({ flight, onComplete }: { flight: CardFlight; onComplete: (flight: CardFlight) => void }) {
+  const [moving, setMoving] = useState(false);
+
+  useEffect(() => {
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => setMoving(true));
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+    };
+  }, []);
+
+  const dx = flight.to.x - flight.from.x;
+  const dy = flight.to.y - flight.from.y;
+  const scale = flight.kind === "draw" ? 0.62 : 1;
+  return (
+    <div
+      aria-hidden="true"
+      className="fixed z-[40] pointer-events-none"
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === "transform") onComplete(flight);
+      }}
+      style={{
+        left: flight.from.x,
+        top: flight.from.y,
+        transform: moving
+          ? `translate(${dx}px, ${dy}px) translate(-50%, -50%) scale(${scale}) rotate(0deg)`
+          : `translate(-50%, -50%) scale(${flight.kind === "draw" ? 0.9 : 0.82}) rotate(-8deg)`,
+        transition: `transform 680ms cubic-bezier(0.2, 0.75, 0.25, 1) ${flight.delay}ms`,
+      }}
+    >
+      {flight.kind === "play" ? <CardFace card={flight.card} size="md" /> : <CardBack size="lg" />}
     </div>
   );
 }
@@ -126,6 +169,12 @@ export default function GameTable({
   offline = {},
   selfOffline,
 }: Props) {
+  const tableRef = useRef<HTMLDivElement>(null);
+  const previousView = useRef<GameView | null>(null);
+  const flightId = useRef(0);
+  const [cardFlights, setCardFlights] = useState<CardFlight[]>([]);
+  const [priorPileCards, setPriorPileCards] = useState<Card[]>([]);
+  const [flyingTopId, setFlyingTopId] = useState<string | null>(null);
   const [whotCard, setWhotCard] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [soundOn, toggleSound] = useSoundEnabled();
@@ -139,6 +188,78 @@ export default function GameTable({
   const right = opps.length === 2 ? opps[1] : opps.length === 3 ? opps[2] : undefined;
   const idxOf = (id: string) => view.players.findIndex((p) => p.id === id);
   const watching = view.youStatus !== "playing";
+
+  useEffect(() => {
+    const previous = previousView.current;
+    previousView.current = view;
+    if (!previous) return;
+    if (previous.round !== view.round) {
+      const frame = requestAnimationFrame(() => {
+        setCardFlights([]);
+        setPriorPileCards([]);
+        setFlyingTopId(null);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    if (previous.seq === view.seq || !previous.turnPlayerId) return;
+
+    const root = tableRef.current;
+    if (!root) return;
+    const pointAt = (selector: string, attribute?: string, value?: string): CardPoint | null => {
+      const elements = Array.from(root.querySelectorAll<HTMLElement>(selector));
+      const element = elements.find((candidate) => !attribute || candidate.getAttribute(attribute) === value);
+      if (!element) return null;
+      const rect = element.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    };
+    const sourceFor = (id: string) =>
+      pointAt("[data-card-source]", "data-card-source", id) ??
+      pointAt("[data-card-source-fallback]", "data-card-source-fallback", id);
+    const countOf = (snapshot: GameView, id: string) =>
+      id === snapshot.you ? snapshot.hand.length : (snapshot.opponents.find((opp) => opp.id === id)?.count ?? 0);
+
+    const flights: CardFlight[] = [];
+    let nextFlyingTopId: string | null = null;
+    let cardToStack: Card | null = null;
+    const pile = pointAt("[data-card-pile]");
+    if (view.top.id !== previous.top.id) {
+      cardToStack = previous.top;
+      const from = pile ? sourceFor(previous.turnPlayerId) : null;
+      if (from && pile) {
+        flights.push({ id: ++flightId.current, kind: "play", card: view.top, from, to: pile, delay: 0 });
+        nextFlyingTopId = view.top.id;
+      }
+    }
+
+    const market = pointAt("[data-card-market]");
+    if (market) {
+      let drawIndex = 0;
+      for (const player of previous.players) {
+        const gained = countOf(view, player.id) - countOf(previous, player.id);
+        const to = gained > 0 ? sourceFor(player.id) : null;
+        if (!to) continue;
+        for (let n = 0; n < gained; n++) {
+          flights.push({ id: ++flightId.current, kind: "draw", from: market, to, delay: drawIndex++ * 80 });
+        }
+      }
+    }
+    let frame: number | null = null;
+    if (flights.length || cardToStack) {
+      frame = requestAnimationFrame(() => {
+        if (cardToStack) setPriorPileCards((current) => [...current, cardToStack].slice(-3));
+        if (flights.length) setCardFlights((current) => [...current, ...flights]);
+        if (nextFlyingTopId) setFlyingTopId(nextFlyingTopId);
+      });
+    }
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [view]);
+
+  const finishFlight = (flight: CardFlight) => {
+    setCardFlights((current) => current.filter((item) => item.id !== flight.id));
+    if (flight.kind === "play") setFlyingTopId((current) => (current === flight.card.id ? null : current));
+  };
 
   const clickCard = (id: string) => {
     if (!playable.has(id) || busy) return;
@@ -163,7 +284,7 @@ export default function GameTable({
   const kicking = offlineNow.filter(([, s]) => s >= 15);
 
   return (
-    <div className={`${THEME_CLASS[view.theme ?? "wood"]} relative min-h-dvh w-full overflow-hidden flex flex-col`}>
+    <div ref={tableRef} className={`${THEME_CLASS[view.theme ?? "wood"]} relative min-h-dvh w-full overflow-hidden flex flex-col`}>
       <div className="absolute top-3 left-3 z-20">
         <button
           onClick={() => setConfirmLeave(true)}
@@ -238,6 +359,7 @@ export default function GameTable({
             <button
               onClick={() => myTurn && !busy && onDraw()}
               disabled={!myTurn || busy}
+              data-card-market
               className={`relative transition ${myTurn ? "hover:-translate-y-1 cursor-pointer" : "cursor-default"}`}
               aria-label="Draw from market"
             >
@@ -250,9 +372,24 @@ export default function GameTable({
                 </span>
               )}
             </button>
-            <div className="relative" key={view.top.id}>
-              <div className="animate-pop">
-                <CardFace card={view.top} size="lg" />
+            <div className="relative" key={view.top.id} data-card-pile>
+              {priorPileCards.map((card, index) => {
+                const scale = 1 + (index + 1) * 0.025;
+                return (
+                  <div
+                    key={`${card.id}-${index}`}
+                    className="absolute inset-0"
+                    style={{ transform: `scale(${scale})`, transformOrigin: "center", zIndex: index }}
+                  >
+                    <CardFace card={card} size="md" />
+                  </div>
+                );
+              })}
+              <div
+                className="animate-pop relative z-10"
+                style={{ visibility: flyingTopId === view.top.id ? "hidden" : "visible" }}
+              >
+                <CardFace card={view.top} size="md" />
               </div>
               {view.requestedShape && (
                 <div className="absolute -top-3 -right-3 bg-gold text-maroon rounded-full p-1.5 border-2 border-white shadow animate-pop flex items-center gap-1">
@@ -281,7 +418,7 @@ export default function GameTable({
       </div>
 
       <div className="relative pb-4 pt-8 min-h-44">
-        <div className="absolute left-1/2 -translate-x-1/2 -top-4 z-10">
+        <div data-card-source-fallback={view.you} className="absolute left-1/2 -translate-x-1/2 -top-4 z-10">
           <Avatar name="Me" count={view.hand.length} active={myTurn} idx={idxOf(view.you)} status={view.youStatus} />
         </div>
         {watching && !view.roundOver && !view.winnerId ? (
@@ -290,7 +427,7 @@ export default function GameTable({
           </p>
         ) : (
           <div className="flex justify-center overflow-x-auto px-4 pt-6 pb-2">
-            <div className="flex -space-x-6 sm:-space-x-4">
+            <div data-card-source={view.hand.length > 0 ? view.you : undefined} className="flex -space-x-6 sm:-space-x-4">
               {view.hand.map((c) => {
                 const ok = playable.has(c.id);
                 return (
@@ -367,6 +504,10 @@ export default function GameTable({
           <div className="flex flex-wrap gap-3 justify-center">{gameOverActions}</div>
         </Modal>
       )}
+
+      {cardFlights.map((flight) => (
+        <FlyingCard key={flight.id} flight={flight} onComplete={finishFlight} />
+      ))}
     </div>
   );
 }

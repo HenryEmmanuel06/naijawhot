@@ -79,19 +79,51 @@ function HouseSvg({ hotel = false, size }: { hotel?: boolean; size: string }) {
 
 /** A real pip die, not a Unicode glyph. */
 function Dice({ v, size }: { v: number; size: number }) {
+  const remainingFaces = [1, 2, 3, 4, 5, 6].filter((value) => value !== v && value !== 7 - v);
+  const halfSize = size / 2;
+  const faces = [
+    { value: v, transform: `translateZ(${halfSize}px)` },
+    { value: 7 - v, transform: `rotateY(180deg) translateZ(${halfSize}px)` },
+    { value: remainingFaces[0], transform: `rotateY(90deg) translateZ(${halfSize}px)` },
+    { value: 7 - remainingFaces[0], transform: `rotateY(-90deg) translateZ(${halfSize}px)` },
+    { value: remainingFaces[2], transform: `rotateX(90deg) translateZ(${halfSize}px)` },
+    { value: 7 - remainingFaces[2], transform: `rotateX(-90deg) translateZ(${halfSize}px)` },
+  ];
+
   return (
-    <svg viewBox="0 0 100 100" width={size} height={size} style={{ filter: "drop-shadow(0 3px 3px rgba(0,0,0,.4))" }}>
-      <defs>
-        <linearGradient id="die" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="100%" stopColor="#e7e5e4" />
-        </linearGradient>
-      </defs>
-      <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#die)" stroke="#a8a29e" strokeWidth="3" />
-      {(PIPS[v] ?? []).map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="10" fill="#1c1917" />
+    <div
+      className="relative"
+      aria-hidden="true"
+      style={{ width: size, height: size, transformStyle: "preserve-3d", filter: "drop-shadow(0 3px 3px rgba(0,0,0,.4))" }}
+    >
+      {faces.map((face, faceIndex) => (
+        <div
+          key={faceIndex}
+          className="absolute inset-0 rounded-[9px] border border-stone-400"
+          style={{
+            transform: face.transform,
+            backfaceVisibility: "hidden",
+            background: "linear-gradient(145deg, #fff, #e7e5e4)",
+            boxShadow: "inset 0 1px 3px rgba(255,255,255,.9)",
+          }}
+        >
+          {(PIPS[face.value] ?? []).map(([x, y], index) => (
+            <span
+              key={index}
+              className="absolute rounded-full bg-stone-800"
+              style={{
+                width: size * 0.14,
+                height: size * 0.14,
+                left: `${x}%`,
+                top: `${y}%`,
+                transform: "translate(-50%, -50%)",
+                boxShadow: "inset -1px -1px 1px rgba(0,0,0,.35)",
+              }}
+            />
+          ))}
+        </div>
       ))}
-    </svg>
+    </div>
   );
 }
 
@@ -320,6 +352,8 @@ function CellBody({ sp, i, side }: { sp: Space; i: number; side: "b" | "l" | "t"
 export default function PolyTable({ view, onAction, onLeave, onChat, busy, error, extras, gameOverActions, offline = {}, selfOffline }: Props) {
   const [soundOn, toggleSound] = useSoundEnabled();
   usePolySounds(view, soundOn);
+  const diceTrayRef = useRef<HTMLDivElement>(null);
+  const previousDiceView = useRef<PolyView | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [bid, setBid] = useState("");
   const [tradeOpen, setTradeOpen] = useState(false);
@@ -332,6 +366,42 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const [takeSet, setTakeSet] = useState<Set<number>>(new Set());
   const [giveJail, setGiveJail] = useState(false);
   const [takeJail, setTakeJail] = useState(false);
+
+  useEffect(() => {
+    const previous = previousDiceView.current;
+    previousDiceView.current = view;
+    if (!previous || previous.seq === view.seq || previous.phase !== "roll") return;
+
+    const dice = diceTrayRef.current?.querySelectorAll<HTMLElement>("[data-poly-die]");
+    dice?.forEach((die, index) => {
+      die.getAnimations().forEach((animation) => animation.cancel());
+      const rotation = Number(die.dataset.rotation ?? 0);
+      const direction = Number(die.dataset.direction ?? 1);
+      const spinX = 720 + ((view.seq + index) % 2) * 360;
+      const spinY = direction * (720 + ((view.seq + index + 1) % 2) * 360);
+      die.animate(
+        [
+          {
+            transform: `translate3d(0, -12px, 0) rotateX(-18deg) rotateY(12deg) rotateZ(${rotation}deg) scale(0.86)`,
+            offset: 0,
+          },
+          {
+            transform: `translate3d(${direction * 7}px, 5px, 0) rotateX(${spinX * 0.52}deg) rotateY(${spinY * 0.48}deg) rotateZ(${rotation + direction * 115}deg) scale(1.12)`,
+            offset: 0.42,
+          },
+          {
+            transform: `translate3d(${-direction * 3}px, -3px, 0) rotateX(${spinX * 0.91}deg) rotateY(${spinY * 0.9}deg) rotateZ(${rotation - direction * 32}deg) scale(0.98)`,
+            offset: 0.76,
+          },
+          {
+            transform: `translate3d(0, 0, 0) rotateX(${spinX}deg) rotateY(${spinY}deg) rotateZ(${rotation}deg) scale(1)`,
+            offset: 1,
+          },
+        ],
+        { duration: 950 + index * 70, delay: index * 55, easing: "cubic-bezier(0.16, 0.72, 0.24, 1)" },
+      );
+    });
+  }, [view]);
 
   // Tokens step tile-by-tile instead of teleporting. Jail/card teleports snap instantly.
   const [disp, setDisp] = useState<number[]>([]);
@@ -683,11 +753,21 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                   title={canRollDice ? "Tap to roll the dice" : undefined}
                   className={`rounded-xl p-1 transition-transform ${canRollDice ? "cursor-pointer animate-dice-ready hover:scale-110 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold" : "cursor-default"}`}
                 >
-                  <div key={`${view.seq}-${diceValues[0]}-${diceValues[1]}`} className={`flex gap-3 ${view.dice ? "animate-dice-tumble" : ""}`}>
-                    <span style={{ transform: `rotate(${(diceValues[0] * 37) % 14 - 7}deg)` }}>
+                  <div ref={diceTrayRef} className="flex gap-3" style={{ perspective: "700px", transformStyle: "preserve-3d" }}>
+                    <span
+                      data-poly-die
+                      data-rotation={(diceValues[0] * 37) % 14 - 7}
+                      data-direction="-1"
+                      style={{ transform: `rotate(${(diceValues[0] * 37) % 14 - 7}deg)`, transformStyle: "preserve-3d" }}
+                    >
                       <Dice v={diceValues[0]} size={46} />
                     </span>
-                    <span style={{ transform: `rotate(${(diceValues[1] * 53) % 14 - 7}deg)` }}>
+                    <span
+                      data-poly-die
+                      data-rotation={(diceValues[1] * 53) % 14 - 7}
+                      data-direction="1"
+                      style={{ transform: `rotate(${(diceValues[1] * 53) % 14 - 7}deg)`, transformStyle: "preserve-3d" }}
+                    >
                       <Dice v={diceValues[1]} size={46} />
                     </span>
                   </div>
