@@ -425,20 +425,23 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   const myOffer = trade?.from === view.you;
   const laps = Math.max(0, ...view.players.filter((p) => !p.out).map((p) => p.laps));
   const turnPos = view.players.find((p) => p.id === view.turnPlayerId)?.pos;
+  const inDebt = !!me && me.cash < 0;
 
   const status = view.winnerId
     ? "Game over"
     : view.phase === "auction"
       ? `Auction: ${SPACES[auction!.space].name}`
-      : myTurn
-        ? me?.inJail
-          ? "You are in Kirikiri"
-          : view.phase === "roll"
-            ? "Your turn – roll!"
-            : view.phase === "buy"
-              ? `Buy ${pendingSpace?.name}?`
-              : "End your turn"
-        : `${turnName}'s turn`;
+      : myTurn && inDebt
+        ? `You owe ₦${-me!.cash} – sell or mortgage to settle`
+        : myTurn
+          ? me?.inJail
+            ? "You are in Kirikiri"
+            : view.phase === "roll"
+              ? "Your turn – roll!"
+              : view.phase === "buy"
+                ? `Buy ${pendingSpace?.name}?`
+                : "End your turn"
+          : `${turnName}'s turn`;
 
   const boardStyle = {
     "--board": "min(97vw, calc(100dvh - 285px), 860px)",
@@ -476,7 +479,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                     <WifiOff />
                   </span>
                 )}
-                <span className={`text-sm font-bold ${view.turnPlayerId === p.id ? "text-maroon" : "text-gold"}`}>₦{p.cash}</span>
+                <span className={`text-sm font-bold ${view.turnPlayerId === p.id ? "text-maroon" : "text-gold"} ${p.cash < 0 ? "text-red-400" : ""}`}>₦{p.cash}</span>
                 {flash.map((f) => (
                   <span key={f.key} className={`text-[11px] font-black whitespace-nowrap animate-pop ${f.amount > 0 ? "text-emerald-300" : "text-red-400"}`} style={{ textShadow: "0 1px 3px rgba(0,0,0,.6)" }}>
                     {f.amount > 0 ? "+" : "−"}₦{Math.abs(f.amount)}
@@ -587,14 +590,12 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                 )}
                 {oid && (
                   <>
-                    {/* Owner tint wash + thick outer-edge strip in the player's colour. */}
+                    {/* Owner tint wash + a coloured badge at the top-right corner of the cell. */}
                     <span className="absolute inset-0 pointer-events-none" style={{ background: TOKEN_HEX[idxOf(oid) % 4], opacity: 0.13 }} />
                     <span
-                      className={`absolute ${side === "b" ? "bottom-0 left-0 right-0" : side === "t" ? "top-0 left-0 right-0" : side === "l" ? "left-0 top-0 bottom-0" : "right-0 top-0 bottom-0"}`}
-                      style={{
-                        background: TOKEN_HEX[idxOf(oid) % 4],
-                        [side === "l" || side === "r" ? "width" : "height"]: "calc(var(--cell) * 0.1)",
-                      }}
+                      className="absolute top-[3%] right-[3%] w-[15%] aspect-square rounded-[2px] border border-white shadow pointer-events-none"
+                      style={{ background: TOKEN_HEX[idxOf(oid) % 4] }}
+                      title={nameOf(oid)}
                     />
                   </>
                 )}
@@ -759,7 +760,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
         <div className="flex flex-wrap justify-center gap-2 px-3">
           {myTurn && view.phase === "roll" && (
             <>
-              <button onClick={() => act({ type: "roll" })} disabled={busy} className="px-8 py-3 rounded-2xl bg-gold text-maroon-dark text-lg font-bold shadow-[0_4px_0_#b38f0e] active:translate-y-1 active:shadow-none disabled:opacity-50">
+              <button onClick={() => act({ type: "roll" })} disabled={busy || inDebt} className="px-8 py-3 rounded-2xl bg-gold text-maroon-dark text-lg font-bold shadow-[0_4px_0_#b38f0e] active:translate-y-1 active:shadow-none disabled:opacity-50">
                 {busy ? "…" : me?.inJail ? "Roll for doubles" : "Roll dice"}
               </button>
               {me?.inJail && me.cash >= JAIL_FINE && (
@@ -789,10 +790,16 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             </>
           )}
           {myTurn && view.phase === "done" && (
-            <button onClick={() => act({ type: "end" })} disabled={busy} className="px-8 py-3 rounded-2xl bg-maroon text-white text-lg font-bold shadow-[0_4px_0_#5e1013] active:translate-y-1 active:shadow-none disabled:opacity-50">
+            <button onClick={() => act({ type: "end" })} disabled={busy || inDebt} className="px-8 py-3 rounded-2xl bg-maroon text-white text-lg font-bold shadow-[0_4px_0_#5e1013] active:translate-y-1 active:shadow-none disabled:opacity-50">
               {busy ? "…" : "End turn"}
             </button>
           )}
+          {myTurn && inDebt && (
+            <span className="px-4 py-2 rounded-full bg-red-500 text-white font-bold text-sm self-center">Settle your debt: tap a deed → sell or mortgage</span>
+          )}
+          <span className={`px-4 py-2 rounded-full text-xs font-bold self-center ${view.mode === "normal" ? "bg-indigo-200 text-indigo-900" : "bg-emerald-200 text-emerald-900"}`}>
+            {view.mode === "normal" ? "Normal mode" : "Quick mode"}
+          </span>
           {myTurn && buildable.size > 0 && (
             <span className="px-4 py-2 rounded-full bg-emerald-500/90 text-white font-semibold text-sm self-center">You can build – tap a highlighted property</span>
           )}

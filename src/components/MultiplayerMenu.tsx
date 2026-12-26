@@ -16,6 +16,7 @@ export default function MultiplayerMenu({ initialCode = "", kind = "whot" }: { i
   const [players, setPlayers] = useState(2);
   const [variant, setVariant] = useState<Variant>("check");
   const [theme, setTheme] = useState<TableTheme>("wood");
+  const [polyMode, setPolyMode] = useState<"quick" | "normal">("quick");
   const [code, setCode] = useState(initialCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,8 +78,19 @@ export default function MultiplayerMenu({ initialCode = "", kind = "whot" }: { i
             ]}
           />
           {kind === "whot" && <VariantChoice value={variant} onChange={setVariant} tournament={players > 2} />}
+          {kind === "poly" && (
+            <Choice
+              label="Rules"
+              value={polyMode}
+              onChange={setPolyMode}
+              options={[
+                { value: "quick" as const, label: "Quick – richest wins" },
+                { value: "normal" as const, label: "Normal – till bankruptcies" },
+              ]}
+            />
+          )}
           <ThemeChoice value={theme} onChange={setTheme} />
-          <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant, theme, kind })} className={btn.primary}>
+          <button disabled={busy} onClick={() => go("/api/rooms", { maxPlayers: players, variant, theme, kind, mode: polyMode })} className={btn.primary}>
             {busy ? (
               <span className="inline-flex items-center justify-center gap-2">
                 <Spinner className="w-4 h-4" /> Creating…

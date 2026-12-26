@@ -26,6 +26,7 @@ export default function HomeMenu({ kind = "whot" }: { kind?: GameKind }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showRules, setShowRules] = useState(false);
+  const [polyMode, setPolyMode] = useState<"quick" | "normal">("quick");
 
   // Clear the spinner as soon as navigation happens (the menu can stay mounted in the router cache).
   const [lastPath, setLastPath] = useState(pathname);
@@ -50,7 +51,7 @@ export default function HomeMenu({ kind = "whot" }: { kind?: GameKind }) {
     setBusy(true);
     setError("");
     try {
-      const c = await api<Credentials>("/api/quickplay", { name: name || "Player", kind });
+      const c = await api<Credentials>("/api/quickplay", { name: name || "Player", kind, mode: polyMode });
       saveCreds(c.code, { playerId: c.playerId, token: c.token });
       router.push(`/room/${c.code}`);
       setTimeout(() => setBusy(false), 3000);
@@ -64,6 +65,19 @@ export default function HomeMenu({ kind = "whot" }: { kind?: GameKind }) {
     <Panel>
       <ResumeBanner />
       <NameInput value={name} onChange={setName} />
+      {kind === "poly" && (
+        <div className="grid grid-cols-2 gap-2">
+          {(["quick", "normal"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setPolyMode(m)}
+              className={`py-2 rounded-xl font-bold border-2 text-sm ${polyMode === m ? "bg-maroon text-white border-maroon" : "bg-white text-stone-600 border-stone-300"}`}
+            >
+              {m === "quick" ? "Quick" : "Normal"}
+            </button>
+          ))}
+        </div>
+      )}
       <button onClick={quickPlay} disabled={busy} className={btn.gold}>
         {busy ? (
           <span className="inline-flex items-center justify-center gap-2">

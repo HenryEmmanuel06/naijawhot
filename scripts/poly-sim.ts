@@ -70,6 +70,20 @@ console.log("offer pending:", s.trade?.to === "b");
 s = applyPolyAction(s, "b", { type: "tradeAnswer", accept: true });
 console.log("trade swapped:", s.owners[1] === "b", "cash moved:", s.players[1].cash === bCash - 100);
 
+// Normal mode: lap limit does not end the game, and debt blocks rolling until settled
+s = newPolyGame([{ id: "a", name: "A" }, { id: "b", name: "B" }], "wood", "normal");
+s.players[0].laps = 99;
+s = applyPolyAction(s, "a", { type: "roll" });
+console.log("normal mode ignores lap limit:", s.winnerId === null);
+s.players[0].cash = -30;
+s.phase = "roll";
+try {
+  applyPolyAction(s, "a", { type: "roll" });
+  console.log("ERROR: rolled while in debt");
+} catch (e) {
+  console.log("debt blocks roll:", (e as Error).message);
+}
+
 console.log(`\n${winners}/${GAMES} games finished, avg ${Math.round(turns / Math.max(1, winners))} actions, avg ${(busts / Math.max(1, winners)).toFixed(1)} bankruptcies, ${auctions} auction steps`);
 
 export {};

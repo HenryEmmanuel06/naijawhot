@@ -18,6 +18,7 @@ export default function PolyComputer() {
   const [name] = usePlayerName();
   const [opponents, setOpponents] = useState(1);
   const [theme, setTheme] = useState<TableTheme>("wood");
+  const [mode, setMode] = useState<"quick" | "normal">("quick");
   const [game, setGame] = useState<PolyState | null>(null);
 
   const start = () =>
@@ -28,6 +29,7 @@ export default function PolyComputer() {
           ...BOT_NAMES.slice(0, opponents).map((n, i) => ({ id: `bot-${i}`, name: n, isBot: true })),
         ],
         theme,
+        mode,
       ),
     );
 
@@ -63,6 +65,15 @@ export default function PolyComputer() {
               { value: 1, label: "1" },
               { value: 2, label: "2" },
               { value: 3, label: "3" },
+            ]}
+          />
+          <Choice
+            label="Rules"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "quick" as const, label: "Quick – richest wins" },
+              { value: "normal" as const, label: "Normal – till bankruptcies" },
             ]}
           />
           <ThemeChoice value={theme} onChange={setTheme} />

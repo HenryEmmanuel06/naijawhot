@@ -1,5 +1,5 @@
 import { GROUPS, SHOP_COST, SPACES } from "./board";
-import { canBuild, canSell, JAIL_FINE, MIN_BID } from "./engine";
+import { canBuild, canSell, JAIL_FINE, MIN_BID, PURCHASABLE } from "./engine";
 import type { PolyAction, PolyPlayer, PolyState } from "./types";
 
 const CASH_BUFFER = 120;
@@ -42,6 +42,19 @@ export function choosePolyAction(s: PolyState): PolyAction {
   }
 
   if (s.phase === "roll" || s.phase === "done" || s.phase === "buy") {
+    // In debt (normal mode): sell buildings then mortgage until cash is back above zero.
+    if (p.cash < 0) {
+      const sellable = SPACES.findIndex((_, i) => canSell(s, p.id, i));
+      if (sellable >= 0) return { type: "sell", space: sellable };
+      const m = SPACES.findIndex(
+        (_, i) =>
+          PURCHASABLE(i) &&
+          s.owners[i] === p.id &&
+          !s.mortgaged[i] &&
+          !(SPACES[i].group && GROUPS[SPACES[i].group].some((g) => s.shops[g] > 0)),
+      );
+      if (m >= 0) return { type: "mortgage", space: m };
+    }
     // Build a building when we hold a colour set and can comfortably afford it.
     const buildable = SPACES.map((sp, i) => ({ sp, i }))
       .filter(({ i }) => canBuild(s, p.id, i))

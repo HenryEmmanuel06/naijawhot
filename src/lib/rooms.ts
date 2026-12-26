@@ -27,7 +27,7 @@ interface RoomPlayer {
 }
 
 /** Before the game starts, `state` only holds the room settings ({ variant, theme, kind }). */
-type RoomSettings = { variant: Variant; theme?: TableTheme; kind?: GameKind };
+type RoomSettings = { variant: Variant; theme?: TableTheme; kind?: GameKind; mode?: "quick" | "normal" };
 type StoredState = GameState | WordsState | PolyState | RoomSettings;
 
 interface RoomRow {
@@ -86,6 +86,7 @@ const cleanName = (name: unknown) => String(name ?? "").trim().slice(0, 16) || "
 const cleanVariant = (v: unknown): Variant => (v === "highest" ? "highest" : "check");
 const cleanTheme = (v: unknown): TableTheme => (typeof v === "string" && v in TABLE_THEMES ? (v as TableTheme) : "wood");
 const cleanKind = (v: unknown): GameKind => (v === "words" || v === "poly" ? v : "whot");
+const cleanPolyMode = (v: unknown): "quick" | "normal" => (v === "normal" ? "normal" : "quick");
 const isStarted = (s: StoredState | null): s is GameState | WordsState | PolyState => !!s && "players" in s;
 const wordsOf = (row: RoomRow): WordsState | null =>
   isStarted(row.state) && "kind" in row.state && row.state.kind === "words" ? row.state : null;
@@ -96,6 +97,7 @@ const gameOf = (row: RoomRow): GameState | null =>
 const kindOf = (row: RoomRow): GameKind => cleanKind(row.state && "kind" in row.state ? row.state.kind : undefined);
 const variantOf = (row: RoomRow) => cleanVariant(row.state && "variant" in row.state ? row.state.variant : undefined);
 const themeOf = (row: RoomRow): TableTheme => (isStarted(row.state) ? row.state.theme : cleanTheme(row.state?.theme));
+const polyModeOf = (row: RoomRow): "quick" | "normal" => cleanPolyMode(row.state && "mode" in row.state ? row.state.mode : polyOf(row)?.mode);
 
 function genCode() {
   return Array.from(randomBytes(6), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
@@ -135,7 +137,11 @@ function startPatch(row: RoomRow): Partial<RoomRow> {
   const players = row.players.filter((p) => !p.gone).map(({ id, name }) => ({ id, name }));
   const kind = kindOf(row);
   const state =
-    kind === "words" ? newWordsGame(players, themeOf(row)) : kind === "poly" ? newPolyGame(players, themeOf(row)) : newGame(players, variantOf(row), themeOf(row));
+    kind === "words"
+      ? newWordsGame(players, themeOf(row))
+      : kind === "poly"
+        ? newPolyGame(players, themeOf(row), polyModeOf(row))
+        : newGame(players, variantOf(row), themeOf(row));
   // Keep seq increasing across rematches so clients can drop stale updates.
   state.seq = (gameOf(row)?.seq ?? wordsOf(row)?.seq ?? polyOf(row)?.seq ?? 0) + 1;
   return { status: "playing", state };
@@ -169,6 +175,7 @@ export async function createRoom(
   variant: unknown = "check",
   theme: unknown = "wood",
   kind: unknown = "whot",
+  polyMode: unknown = "quick",
 ): Promise<Credentials> {
   if (![2, 3, 4].includes(maxPlayers)) throw new HttpError(400, "Players must be 2, 3 or 4");
   const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID(), seen: Date.now() };
@@ -182,7 +189,7 @@ export async function createRoom(
         max_players: maxPlayers,
         host_id: player.id,
         players: [player],
-        state: { variant: cleanVariant(variant), theme: cleanTheme(theme), kind: cleanKind(kind) },
+        state: { variant: cleanVariant(variant), theme: cleanTheme(theme), kind: cleanKind(kind), mode: cleanPolyMode(polyMode) },
       });
     if (!error) return { code, playerId: player.id, token: player.token };
     if (error.code !== "23505") throw new HttpError(500, error.message);
@@ -206,7 +213,7 @@ export async function joinRoom(code: string, name: unknown): Promise<Credentials
   return { code: row.code, playerId: player.id, token: player.token };
 }
 
-export async function quickplay(name: unknown, kind: unknown = "whot"): Promise<Credentials> {
+export async function quickplay(name: unknown, kind: unknown = "whot", polyMode: unknown = "quick"): Promise<Credentials> {
   const want = cleanKind(kind);
   // Only join rooms whose owner sent a heartbeat recently – abandoned rooms go stale fast.
   const since = new Date(Date.now() - 90 * 1000).toISOString();
@@ -221,13 +228,15 @@ export async function quickplay(name: unknown, kind: unknown = "whot"): Promise<
   if (error) throw new HttpError(500, error.message);
   for (const row of (data ?? []) as Pick<RoomRow, "code" | "state">[]) {
     if (kindOf(row as RoomRow) !== want) continue;
+    // Poly quickplay rooms also match on the chosen rules mode.
+    if (want === "poly" && polyModeOf(row as RoomRow) !== cleanPolyMode(polyMode)) continue;
     try {
       return await joinRoom(row.code, name);
     } catch {
       /* room filled up, went stale or started — try the next one */
     }
   }
-  return createRoom("quick", 2, name, "check", "wood", want);
+  return createRoom("quick", 2, name, "check", "wood", want, polyMode);
 }
 
 /** Heartbeat: keeps a waiting room matchable and marks the player as connected during play. */
@@ -265,7 +274,7 @@ export async function setRoomSettings(code: string, playerId: string, token: str
     auth(r, playerId, token);
     if (r.host_id !== playerId) throw new HttpError(403, "Only the host can change settings");
     if (r.status !== "waiting") throw new HttpError(409, "The game has already started");
-    return { state: { variant: cleanVariant(variant), theme: cleanTheme(theme), kind: kindOf(r) } };
+    return { state: { variant: cleanVariant(variant), theme: cleanTheme(theme), kind: kindOf(r), mode: polyModeOf(r) } };
   });
 }
 

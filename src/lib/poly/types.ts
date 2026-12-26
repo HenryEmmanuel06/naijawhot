@@ -15,8 +15,10 @@ export interface PolyPlayer extends PolyPlayerInfo {
   jailFree: number;
   /** Bankrupt or forfeited – out of the game but may keep watching. */
   out: boolean;
-  /** Completed trips past GO – the game ends when the leader reaches the lap limit. */
+  /** Completed trips past GO – quick mode ends when the leader reaches the lap limit. */
   laps: number;
+  /** Normal mode: who the player owes while cash is negative. */
+  debtTo?: string | null;
 }
 
 export type PolyPhase = "roll" | "buy" | "done" | "auction" | "over";
@@ -70,6 +72,8 @@ export interface Trade {
 export interface PolyState {
   kind: "poly";
   theme: TableTheme;
+  /** "quick": richest player wins at the lap limit. "normal": play until bankruptcies decide it; debts can go negative. */
+  mode: "quick" | "normal";
   players: PolyPlayer[];
   /** Owner id per space index, or null when for sale. */
   owners: (string | null)[];
@@ -98,6 +102,7 @@ export interface PolyView {
   kind: "poly";
   you: string;
   theme: TableTheme;
+  mode: "quick" | "normal";
   players: PolyPlayer[];
   owners: (string | null)[];
   shops: number[];

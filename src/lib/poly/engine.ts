@@ -22,10 +22,11 @@ function shuffle<T>(a: T[]): T[] {
   return a;
 }
 
-export function newPolyGame(players: PolyPlayerInfo[], theme: TableTheme = "wood"): PolyState {
+export function newPolyGame(players: PolyPlayerInfo[], theme: TableTheme = "wood", mode: "quick" | "normal" = "quick"): PolyState {
   return {
     kind: "poly",
     theme,
+    mode,
     players: players.map((p) => ({ ...p, pos: GO, cash: START_CASH, inJail: false, jailTurns: 0, jailFree: 0, out: false, laps: 0 })),
     owners: SPACES.map(() => null),
     shops: SPACES.map(() => 0),
@@ -121,6 +122,16 @@ const log = (s: PolyState, msg: string) => {
 
 const active = (s: PolyState) => s.players.filter((p) => !p.out);
 
+/** In normal mode a player in debt must be able to raise cash: a mortgageable deed or a sellable building. */
+const canRaise = (s: PolyState, p: PolyPlayer) =>
+  SPACES.some(
+    (sp, i) =>
+      PURCHASABLE(i) &&
+      s.owners[i] === p.id &&
+      !s.mortgaged[i] &&
+      (!(sp.group && GROUPS[sp.group].some((j) => s.shops[j] > 0))),
+  ) || SPACES.some((_, i) => canSell(s, p.id, i));
+
 function checkWinner(s: PolyState) {
   const alive = active(s);
   if (alive.length <= 1 && s.players.length > 1) {
@@ -129,8 +140,8 @@ function checkWinner(s: PolyState) {
     log(s, s.winnerId ? `${alive[0].name} wins the game!` : "Nobody survived – game over");
     return;
   }
-  // Last stop: when the leader finishes the lap limit, the richest player wins.
-  if (alive.some((p) => p.laps >= LAST_STOP)) {
+  // Quick mode only: last stop when the leader finishes the lap limit, richest wins.
+  if (s.mode !== "normal" && alive.some((p) => p.laps >= LAST_STOP)) {
     const winner = [...alive].sort((a, b) => worthOf(s, b.id) - worthOf(s, a.id))[0];
     s.winnerId = winner?.id ?? null;
     s.phase = "over";
@@ -165,7 +176,10 @@ function charge(s: PolyState, p: PolyPlayer, amount: number, to?: string) {
   const creditor = to ? s.players.find((x) => x.id === to) : undefined;
   if (creditor) creditor.cash += amount;
   log(s, `${p.name} paid ₦${amount}${creditor ? ` to ${creditor.name}` : ""}`);
-  if (p.cash < 0) bankrupt(s, p, to);
+  if (p.cash < 0) {
+    p.debtTo = to ?? null;
+    if (s.mode !== "normal" || !canRaise(s, p)) bankrupt(s, p, to);
+  }
 }
 
 function sendToJail(s: PolyState, p: PolyPlayer) {
@@ -363,6 +377,7 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
   switch (action.type) {
     case "roll": {
       if (s.phase !== "roll") throw new PolyError("You already rolled");
+      if (p.cash < 0) throw new PolyError(`You owe ₦${-p.cash} – sell buildings or mortgage properties first`);
       const [a, b] = rollDice();
       s.dice = [a, b];
       if (p.inJail) {
@@ -407,6 +422,7 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
     }
     case "jailPay": {
       if (s.phase !== "roll" || !p.inJail) throw new PolyError("You are not in Kirikiri");
+      if (p.cash < 0) throw new PolyError(`You owe ₦${-p.cash} – settle your debt first`);
       if (p.cash < JAIL_FINE) throw new PolyError("Not enough cash – roll for doubles instead");
       charge(s, p, JAIL_FINE);
       p.inJail = false;
@@ -420,6 +436,7 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
     }
     case "jailCard": {
       if (s.phase !== "roll" || !p.inJail) throw new PolyError("You are not in Kirikiri");
+      if (p.cash < 0) throw new PolyError(`You owe ₦${-p.cash} – settle your debt first`);
       if (!p.jailFree) throw new PolyError("You have no free card");
       p.jailFree--;
       p.inJail = false;
@@ -494,7 +511,8 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
     case "mortgage": {
       const i = action.space;
       if (s.owners[i] !== p.id || s.mortgaged[i]) throw new PolyError("You can't mortgage that");
-      if (groupOf(i).some((j) => s.shops[j] > 0)) throw new PolyError("Sell the shops on that colour set first");
+      const grp = SPACES[i].group;
+      if (grp && GROUPS[grp].some((j) => s.shops[j] > 0)) throw new PolyError("Sell the shops on that colour set first");
       s.mortgaged[i] = true;
       const back = Math.floor((SPACES[i].price ?? 0) / 2);
       p.cash += back;
@@ -513,11 +531,14 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
     }
     case "end": {
       if (s.phase !== "done") throw new PolyError("Finish your move first");
+      if (p.cash < 0) throw new PolyError(`You owe ₦${-p.cash} – settle your debt first`);
       nextTurn(s);
       break;
     }
   }
 
+  // Normal mode: if the player spent their last raiseable asset while still in debt, they're bankrupt.
+  if (s.mode === "normal" && !p.out && p.cash < 0 && !canRaise(s, p)) bankrupt(s, p, p.debtTo ?? undefined);
   // If the active player went bust during their turn, move on automatically.
   if (p.out) nextTurn(s);
   checkWinner(s);
@@ -566,6 +587,7 @@ export function toPolyView(s: PolyState, you: string): PolyView {
     pendingBuy: s.pendingBuy,
     auction: s.auction ? { ...s.auction, nextId: s.players[s.auction.next]?.id ?? "" } : null,
     trade: s.trade,
+    mode: s.mode,
     card: s.card,
     log: s.log.slice(-8),
     eliminated: s.players.filter((p) => p.out).map((p) => p.id),
