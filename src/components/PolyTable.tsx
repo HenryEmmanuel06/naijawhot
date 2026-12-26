@@ -451,8 +451,11 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
   // Column/row centre positions in cell units (outer lanes are 1.3 cells wide).
   const lane = [1.3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.3];
   const centre = lane.map((_, i) => lane.slice(0, i).reduce((a, b) => a + b, 0) + lane[i] / 2);
-  // Top edge of each row (for side-lane indicators)
-  const rowTop = lane.map((_, i) => lane.slice(0, i).reduce((a, b) => a + b, 0));
+  // Top edge of each row: sum of all lanes before this row (CSS grid rows 0-10)
+  const rowTop = [0];
+  for (let i = 1; i < lane.length; i++) {
+    rowTop.push(rowTop[i - 1] + lane[i - 1]);
+  }
 
   const act = (a: PolyAction) => !busy && onAction(a);
 
@@ -708,7 +711,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             transform: "translate(-50%, -50%)",
           };
           // Position at the top edge of the tile's row for side lanes
-          const topEdge = at(rowTop[row]);
+          const topEdge = at(rowTop[row] - 0.06); // slight upward adjustment to sit at the top of the tile
           const colCentre = at(centre[col]);
           if (side === "t") Object.assign(style, { top: at(-0.12), left: colCentre });
           else if (side === "b") Object.assign(style, { top: at(11.85), left: colCentre });
