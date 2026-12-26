@@ -698,19 +698,17 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           const style: React.CSSProperties = {
             position: "absolute",
             zIndex: 10,
-            width: horizontal ? "calc(var(--cell) * 1.25)" : "calc(var(--cell) * 0.4)",
-            height: horizontal ? "calc(var(--cell) * 0.4)" : "calc(var(--cell) * 1.25)",
+            width: horizontal ? "calc(var(--cell) * 0.5)" : "calc(var(--cell) * 0.18)",
+            height: horizontal ? "calc(var(--cell) * 0.18)" : "calc(var(--cell) * 0.5)",
             background: isMine ? "#dc2626" : "#2563eb",
-            borderRadius: "6px",
-            border: "3px solid white",
-            boxShadow: isMine
-              ? "0 0 14px rgba(220,38,38,0.7), 0 0 4px rgba(255,255,255,0.9)"
-              : "0 0 14px rgba(37,99,235,0.7), 0 0 4px rgba(255,255,255,0.9)",
+            borderRadius: "3px",
+            border: "2px solid white",
+            boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
             transform: "translate(-50%, -50%)",
           };
-          if (side === "t") Object.assign(style, { top: at(-0.25), left: at(centre[col]) });
+          if (side === "t") Object.assign(style, { top: at(-0.12), left: at(centre[col]) });
           else if (side === "b") Object.assign(style, { top: at(11.85), left: at(centre[col]) });
-          else if (side === "l") Object.assign(style, { top: at(centre[row]), left: at(-0.25) });
+          else if (side === "l") Object.assign(style, { top: at(centre[row]), left: at(-0.12) });
           else Object.assign(style, { top: at(centre[row]), left: at(11.85) });
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
