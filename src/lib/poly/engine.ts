@@ -306,7 +306,7 @@ function closeAuction(s: PolyState) {
     log(s, `Nobody bid on ${SPACES[a.space].name}`);
   }
   s.auction = null;
-  s.phase = "done";
+  s.phase = s.doubles > 0 ? "roll" : "done";
 }
 
 export function applyPolyAction(state: PolyState, playerId: string, action: PolyAction): PolyState {
@@ -410,13 +410,14 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
         s.phase = "done";
         break;
       }
+      if (a !== b) s.doubles = 0;
       s.phase = "done";
       moveBy(s, p, a + b);
       resolveLanding(s, p);
-      if (!p.out && s.phase === "done" && a === b) {
+      if (!p.out && !p.inJail && a === b) {
         s.doubles++;
-        s.phase = "roll";
-        log(s, `${p.name} rolled doubles – roll again!`);
+        if (s.phase === "done") s.phase = "roll";
+        log(s, `${p.name} rolled doubles – roll again after resolving this space!`);
       }
       break;
     }
@@ -456,7 +457,7 @@ export function applyPolyAction(state: PolyState, playerId: string, action: Poly
       p.cash -= sp.price ?? 0;
       s.owners[s.pendingBuy] = p.id;
       log(s, `${p.name} bought ${sp.name} for ₦${sp.price}`);
-      s.phase = "done";
+      s.phase = s.doubles > 0 ? "roll" : "done";
       s.pendingBuy = null;
       break;
     }
