@@ -665,26 +665,26 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               const oid = view.owners[i];
               if (!oid) return null;
               const { row, col, side } = cellOf(i);
-              // Position on the outer edge: top of row 0, bottom of row 10, left of col 0, right of col 10
+              // Bold tag on the outer edge
               const style: React.CSSProperties = {
                 position: "absolute",
                 zIndex: 10,
-                width: "calc(var(--cell) * 0.8)",
-                height: "calc(var(--cell) * 0.22)",
+                width: "calc(var(--cell) * 1.2)",
+                height: "calc(var(--cell) * 0.35)",
                 background: TOKEN_HEX[idxOf(oid) % 4],
-                borderRadius: "4px",
-                border: "2px solid white",
-                boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
+                borderRadius: "6px",
+                border: "3px solid white",
+                boxShadow: "0 0 12px rgba(0,0,0,0.5), 0 0 4px rgba(255,255,255,0.8)",
                 transform: "translate(-50%, -50%)",
               };
               if (side === "t") {
-                Object.assign(style, { top: "calc(var(--cell) * -0.11)", left: `calc(var(--cell) * ${col + 0.5})` });
+                Object.assign(style, { top: "calc(var(--cell) * -0.17)", left: `calc(var(--cell) * ${col + 0.5})` });
               } else if (side === "b") {
-                Object.assign(style, { top: "calc(var(--cell) * 11.11)", left: `calc(var(--cell) * ${col + 0.5})` });
+                Object.assign(style, { top: "calc(var(--cell) * 11.17)", left: `calc(var(--cell) * ${col + 0.5})` });
               } else if (side === "l") {
-                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * -0.11)" });
+                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * -0.17)" });
               } else {
-                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * 11.11)" });
+                Object.assign(style, { top: `calc(var(--cell) * ${row + 0.5})`, left: "calc(var(--cell) * 11.17)" });
               }
               return (
                 <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />
@@ -822,9 +822,6 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           {myTurn && inDebt && (
             <span className="px-4 py-2 rounded-full bg-red-500 text-white font-bold text-sm self-center">Settle your debt: tap a deed → sell or mortgage</span>
           )}
-          <span className={`px-4 py-2 rounded-full text-xs font-bold self-center ${view.mode === "normal" ? "bg-indigo-200 text-indigo-900" : "bg-emerald-200 text-emerald-900"}`}>
-            {view.mode === "normal" ? "Normal mode" : "Quick mode"}
-          </span>
           {myTurn && buildable.size > 0 && (
             <span className="px-4 py-2 rounded-full bg-emerald-500/90 text-white font-semibold text-sm self-center">You can build – tap a highlighted property</span>
           )}
@@ -1001,12 +998,12 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
 
       {tradeOpen && (
         <Modal>
-          <h2 className="text-2xl font-bold mb-3">Offer a trade</h2>
-          <div className="flex gap-1.5 mb-3 justify-center">
+          <h2 className="text-2xl font-bold mb-4 text-center">Trade with another player</h2>
+          <div className="flex gap-2 mb-4 justify-center flex-wrap">
             {view.players
               .filter((p) => p.id !== view.you && !p.out)
               .map((p) => (
-                <button key={p.id} onClick={() => { setTradeTo(p.id); setTakeSet(new Set()); }} className={`px-3 py-1.5 rounded-full font-semibold text-sm ${tradeTo === p.id ? "bg-indigo-500 text-white" : "bg-stone-200"}`}>
+                <button key={p.id} onClick={() => { setTradeTo(p.id); setTakeSet(new Set()); }} className={`px-4 py-2 rounded-full font-semibold text-sm border-2 transition ${tradeTo === p.id ? "bg-indigo-500 text-white border-indigo-500" : "bg-white border-stone-300 text-stone-700 hover:border-indigo-300"}`}>
                   {p.name}
                 </button>
               ))}
@@ -1022,15 +1019,15 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               fn(n);
             };
             const chips = (list: { sp: Space; i: number }[], sel: Set<number>, on: boolean, fn: (s: Set<number>) => void) => (
-              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-                {list.length === 0 && <span className="text-xs text-stone-400">none</span>}
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {list.length === 0 && <span className="text-xs text-stone-400 italic">No properties</span>}
                 {list.map(({ sp, i }) => (
                   <button
                     key={i}
                     onClick={() => toggle(sel, i, fn)}
-                    className={`px-2 py-1 rounded-lg text-xs font-semibold border-2 ${sel.has(i) ? "border-emerald-600 bg-emerald-100" : "border-stone-300 bg-white"}`}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border-2 transition ${sel.has(i) ? "border-emerald-600 bg-emerald-50 text-emerald-800 shadow-sm" : "border-stone-300 bg-white text-stone-700 hover:border-emerald-400"}`}
                   >
-                    {sp.group && <span className="inline-block w-2.5 h-2.5 rounded-sm mr-1 align-middle" style={{ background: GROUP_HEX[sp.group] }} />}
+                    {sp.group && <span className="inline-block w-2.5 h-2.5 rounded-sm mr-1.5 align-middle" style={{ background: GROUP_HEX[sp.group] }} />}
                     {sp.name}
                   </button>
                 ))}
@@ -1041,30 +1038,34 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
               setTradeOpen(false);
             };
             const cardChip = (label: string, on: boolean, fn: (b: boolean) => void, disabled: boolean) => (
-              <button onClick={() => fn(!on)} disabled={disabled} className={`px-2 py-1 rounded-lg text-xs font-semibold border-2 ${on ? "border-emerald-600 bg-emerald-100" : "border-stone-300 bg-white"} disabled:opacity-40`}>
+              <button onClick={() => fn(!on)} disabled={disabled} className={`px-3 py-1.5 rounded-lg text-xs font-semibold border-2 transition ${on ? "border-emerald-600 bg-emerald-50 text-emerald-800 shadow-sm" : "border-stone-300 bg-white text-stone-700 hover:border-emerald-400"} disabled:opacity-40 disabled:cursor-not-allowed`}>
                 🃏 {label}
               </button>
             );
             return (
               <>
-                <p className="font-bold text-sm">You give:</p>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-sm w-8">Cash</span>
-                  <input value={giveCash} onChange={(e) => setGiveCash(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="0" className="w-24 px-2 py-1.5 rounded-lg border-2 border-stone-300 text-center font-bold" inputMode="numeric" />
-                  <span className="text-xs text-stone-500">of ₦{me?.cash ?? 0}</span>
+                <div className="bg-indigo-50 rounded-xl p-3 mb-3 border border-indigo-200">
+                  <p className="font-bold text-sm text-indigo-900 mb-2">You give:</p>
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-sm w-12 text-stone-600">Cash</span>
+                    <input value={giveCash} onChange={(e) => setGiveCash(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="0" className="flex-1 max-w-28 px-3 py-1.5 rounded-lg border-2 border-stone-300 text-center font-bold focus:border-indigo-400 outline-none" inputMode="numeric" />
+                    <span className="text-xs text-stone-500">of ₦{me?.cash ?? 0}</span>
+                  </div>
+                  {chips(myProps, giveSet, true, setGiveSet)}
+                  {(me?.jailFree ?? 0) > 0 && <div className="mt-2">{cardChip("Get-out-of-jail card", giveJail, setGiveJail, false)}</div>}
                 </div>
-                {chips(myProps, giveSet, true, setGiveSet)}
-                {(me?.jailFree ?? 0) > 0 && <div className="mt-1">{cardChip("Get-out-of-jail card", giveJail, setGiveJail, false)}</div>}
-                <p className="font-bold text-sm mt-3">{partner?.name ?? "They"} give:</p>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-sm w-8">Cash</span>
-                  <input value={takeCash} onChange={(e) => setTakeCash(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="0" className="w-24 px-2 py-1.5 rounded-lg border-2 border-stone-300 text-center font-bold" inputMode="numeric" />
-                  <span className="text-xs text-stone-500">of ₦{partner?.cash ?? 0}</span>
+                <div className="bg-amber-50 rounded-xl p-3 mb-4 border border-amber-200">
+                  <p className="font-bold text-sm text-amber-900 mb-2">{partner?.name ?? "They"} give:</p>
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-sm w-12 text-stone-600">Cash</span>
+                    <input value={takeCash} onChange={(e) => setTakeCash(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="0" className="flex-1 max-w-28 px-3 py-1.5 rounded-lg border-2 border-stone-300 text-center font-bold focus:border-amber-400 outline-none" inputMode="numeric" />
+                    <span className="text-xs text-stone-500">of ₦{partner?.cash ?? 0}</span>
+                  </div>
+                  {chips(theirProps, takeSet, false, setTakeSet)}
+                  {(partner?.jailFree ?? 0) > 0 && <div className="mt-2">{cardChip("Get-out-of-jail card", takeJail, setTakeJail, false)}</div>}
                 </div>
-                {chips(theirProps, takeSet, false, setTakeSet)}
-                {(partner?.jailFree ?? 0) > 0 && <div className="mt-1">{cardChip("Get-out-of-jail card", takeJail, setTakeJail, false)}</div>}
-                <div className="flex gap-3 justify-center mt-4">
-                  <button onClick={() => setTradeOpen(false)} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
+                <div className="flex gap-3 justify-center">
+                  <button onClick={() => setTradeOpen(false)} className="px-6 py-2.5 rounded-xl bg-stone-200 font-semibold text-stone-700 hover:bg-stone-300 transition">
                     Cancel
                   </button>
                   <button
@@ -1075,7 +1076,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
                       (!takeSet.size && !Number(takeCash) && !takeJail) ||
                       (!giveSet.size && !takeSet.size && !giveJail && !takeJail && (!Number(giveCash) || !Number(takeCash)))
                     }
-                    className="px-5 py-2 rounded-xl bg-indigo-500 text-white font-semibold disabled:opacity-40"
+                    className="px-6 py-2.5 rounded-xl bg-indigo-500 text-white font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-indigo-600 transition shadow-md"
                   >
                     Send offer
                   </button>
@@ -1154,6 +1155,10 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
           <div className="flex flex-wrap gap-3 justify-center">{gameOverActions}</div>
         </Modal>
       )}
+      {/* Mode badge in bottom-right corner */}
+      <span className={`fixed bottom-3 right-3 px-3 py-1.5 rounded-full text-xs font-bold shadow-lg ${view.mode === "normal" ? "bg-indigo-500 text-white" : "bg-emerald-500 text-white"}`}>
+        {view.mode === "normal" ? "Normal mode" : "Quick mode"}
+      </span>
     </div>
   );
 }
