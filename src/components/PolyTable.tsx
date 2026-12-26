@@ -711,7 +711,7 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             transform: "translate(-50%, -50%)",
           };
           // Position at the top edge of the tile's row for side lanes
-          const topEdge = at(rowTop[row] - 0.06); // slight upward adjustment to sit at the top of the tile
+          const topEdge = at(rowTop[row] - 0.18); // larger upward offset to sit clearly above the tile
           const colCentre = at(centre[col]);
           if (side === "t") Object.assign(style, { top: at(-0.12), left: colCentre });
           else if (side === "b") Object.assign(style, { top: at(11.85), left: colCentre });
