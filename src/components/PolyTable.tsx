@@ -710,13 +710,21 @@ export default function PolyTable({ view, onAction, onLeave, onChat, busy, error
             boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
             transform: "translate(-50%, -50%)",
           };
-          // Position at the top edge of the tile, just outside
-          const topEdge = at(rowTop[row] - 0.15); // outside the tile at the top
           const colCentre = at(centre[col]);
           const rowCentre = at(rowTop[row] + lane[row] / 2);
-          if (side === "t" || side === "b") Object.assign(style, { top: topEdge, left: colCentre });
-          else if (side === "l") Object.assign(style, { top: topEdge, left: at(centre[0]) }); // left lane
-          else Object.assign(style, { top: topEdge, left: at(centre[10]) }); // right lane
+          if (side === "b") {
+            // Bottom row: keep the existing placement above the deed title.
+            Object.assign(style, { top: at(rowTop[row] - 0.15), left: colCentre });
+          } else if (side === "t") {
+            // Top row: the inner edge is the bottom edge, equivalent to the bottom row's inner edge.
+            Object.assign(style, { top: at(rowTop[row] + lane[row] + 0.15), left: colCentre });
+          } else if (side === "l") {
+            // Left side: sit outside the tile's inner (right) edge.
+            Object.assign(style, { top: rowCentre, left: at(col + lane[col] + 0.15) });
+          } else {
+            // Right side: sit outside the tile's inner (left) edge.
+            Object.assign(style, { top: rowCentre, left: at(col - 0.15) });
+          }
           return <span key={i} style={style} title={nameOf(oid)} className="pointer-events-none" />;
         })}
       </div>
