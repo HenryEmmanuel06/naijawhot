@@ -172,6 +172,12 @@ export default function WordsTable({
     setSelected(null);
   };
 
+  const returnToRack = (tileId: string) => {
+    if (!canEditBoard) return;
+    setItems(pending.filter((p) => p.tileId !== tileId));
+    setSelected((current) => (current === tileId ? null : current));
+  };
+
   const shuffle = () => {
     const ids = view.rack.map((t) => t.id);
     for (let i = ids.length - 1; i > 0; i--) {
@@ -325,7 +331,7 @@ export default function WordsTable({
             const content = tile ? (
               <TileFace tile={tile} highlight={view.lastPlay.includes(i) ? "last" : undefined} />
             ) : p ? (
-              <TileFace tile={tileById(p.tileId)} letter={p.letter} highlight="pending" />
+              <TileFace tile={tileById(p.tileId)} letter={p.letter} highlight={selected === p.tileId ? "selected" : "pending"} />
             ) : i === CENTER ? (
               <span style={{ fontSize: "calc(var(--cell) * 0.62)" }}>★</span>
             ) : prem ? (
@@ -383,7 +389,7 @@ export default function WordsTable({
             e.preventDefault();
             if (!canEditBoard) return;
             const id = e.dataTransfer.getData("text/plain");
-            setItems(pending.filter((p) => p.tileId !== id));
+            if (id) returnToRack(id);
           }}
         >
           {rack.map((t) => (
@@ -396,7 +402,9 @@ export default function WordsTable({
                 e.preventDefault();
                 e.stopPropagation();
                 const id = e.dataTransfer.getData("text/plain");
-                if (id) reorder(id, t.id);
+                if (!canEditBoard || !id) return;
+                if (pendingIds.has(id)) returnToRack(id);
+                else reorder(id, t.id);
               }}
               onPointerDown={(e) => {
                 if (e.pointerType !== "mouse") rackDrag.current = { id: t.id, sx: e.clientX, sy: e.clientY, moved: false };
@@ -454,6 +462,15 @@ export default function WordsTable({
 
       {!watching && !view.over && (
         <div className="flex flex-wrap justify-center gap-2 px-3">
+          {selected && pendingIds.has(selected) && (
+            <button
+              onClick={() => returnToRack(selected)}
+              disabled={!canEditBoard}
+              className="px-4 py-2.5 rounded-xl bg-stone-200 text-stone-800 font-semibold disabled:opacity-50"
+            >
+              Move to rack
+            </button>
+          )}
           {pending.length ? (
             <>
               <button onClick={recall} className="px-4 py-2.5 rounded-xl bg-stone-200 text-stone-800 font-semibold">
