@@ -7,7 +7,7 @@ import type { RoomView } from "@/lib/rooms";
 import { roomChannel, supabaseBrowser } from "@/lib/supabase/client";
 import { api, clearCreds, useCreds } from "@/lib/storage";
 import { mergePublic, optimisticView, publicUpdate, type PublicUpdate } from "@/lib/whot/sync";
-import { TABLE_THEMES, VARIANT_LABELS, type GameAction, type TableTheme, type Variant } from "@/lib/whot/types";
+import { KICK_AFTER_SECONDS, TABLE_THEMES, VARIANT_LABELS, type GameAction, type TableTheme, type Variant } from "@/lib/whot/types";
 import type { PolyAction } from "@/lib/poly/types";
 import { useDictionary } from "@/lib/words/dictionary";
 import type { WordsAction } from "@/lib/words/types";
@@ -178,7 +178,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
     void send("kick", { targetId });
   });
 
-  // Count seconds since each player's last heartbeat; kick anyone gone > 70s.
+  // Count seconds since each player's last heartbeat; kick after the shared grace period.
   const [offline, setOffline] = useState<Record<string, number>>({});
   const kickAttempts = useRef(new Map<string, number>());
   useEffect(() => {
@@ -196,7 +196,7 @@ export default function RoomClient({ params }: { params: Promise<{ code: string 
       const game = r.game ?? r.words ?? r.poly;
       if (game && !game.winnerId && !r.words?.over) {
         for (const [id, s] of Object.entries(map)) {
-          if (s < 70 || game.eliminated.includes(id)) continue;
+          if (s < KICK_AFTER_SECONDS || game.eliminated.includes(id)) continue;
           if (!game.players.some((p) => p.id === id)) continue;
           const last = kickAttempts.current.get(id) ?? 0;
           if (now - last < 30_000) continue; // retry every 30s in case an attempt failed

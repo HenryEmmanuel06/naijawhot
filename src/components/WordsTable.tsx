@@ -127,6 +127,7 @@ export default function WordsTable({
   };
   const rack = view.rack.filter((t) => !pendingIds.has(t.id)).sort((a, b) => rank(a.id) - rank(b.id));
   const tileById = (id: string) => view.rack.find((t) => t.id === id)!;
+  const canEditBoard = myTurn && !busy;
 
   let preview: { ok: true; score: number; words: string[]; bingo: boolean } | { ok: false; error: string } | null = null;
   if (pending.length) {
@@ -139,28 +140,34 @@ export default function WordsTable({
   }
 
   const place = (tileId: string, index: number) => {
-    if (view.board[index] || pendingAt.has(index) || view.over || watching) return;
+    if (!canEditBoard || view.board[index] || (pendingAt.has(index) && pendingAt.get(index)?.tileId !== tileId) || view.over || watching) return;
     const tile = tileById(tileId);
     if (!tile) return;
-    if (tile.blank) {
+    const existing = pending.find((p) => p.tileId === tileId);
+    if (tile.blank && !existing?.letter) {
       setBlankAt({ index, tileId });
       return;
     }
-    setItems([...pending.filter((p) => p.tileId !== tileId), { tileId, index }]);
+    setItems([
+      ...pending.filter((p) => p.tileId !== tileId),
+      { tileId, index, ...(existing?.letter ? { letter: existing.letter } : {}) },
+    ]);
     setSelected(null);
     if (soundOn) sfx.card();
   };
 
   const clickCell = (index: number) => {
+    if (!canEditBoard) return;
     const p = pendingAt.get(index);
     if (p) {
-      setItems(pending.filter((x) => x.index !== index));
+      setSelected((current) => (current === p.tileId ? null : p.tileId));
       return;
     }
     if (selected) place(selected, index);
   };
 
   const recall = () => {
+    if (!canEditBoard) return;
     setItems([]);
     setSelected(null);
   };
@@ -330,15 +337,17 @@ export default function WordsTable({
               <button
                 key={i}
                 onClick={() => clickCell(i)}
-                onDragOver={(e) => !tile && e.preventDefault()}
+                onDragOver={(e) => canEditBoard && !tile && e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
+                  if (!canEditBoard || tile) return;
                   const id = e.dataTransfer.getData("text/plain");
                   if (id) place(id, i);
                 }}
-                draggable={!!p}
-                onDragStart={(e) => p && e.dataTransfer.setData("text/plain", p.tileId)}
-                className={`relative flex items-center justify-center p-[6%] ${prem ? PREMIUM_STYLE[prem] : "bg-[#e9dfc4] text-stone-500"} ${!tile && selected ? "hover:brightness-110 cursor-pointer" : ""}`}
+                disabled={!canEditBoard || !!tile}
+                draggable={!!p && canEditBoard}
+                onDragStart={(e) => p && canEditBoard && e.dataTransfer.setData("text/plain", p.tileId)}
+                className={`relative flex items-center justify-center p-[6%] ${prem ? PREMIUM_STYLE[prem] : "bg-[#e9dfc4] text-stone-500"} ${canEditBoard && !tile ? "hover:brightness-110 cursor-pointer" : ""}`}
                 aria-label={tile ? tile.letter : prem ?? "square"}
               >
                 {content}
@@ -372,6 +381,7 @@ export default function WordsTable({
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
+            if (!canEditBoard) return;
             const id = e.dataTransfer.getData("text/plain");
             setItems(pending.filter((p) => p.tileId !== id));
           }}
@@ -500,6 +510,10 @@ export default function WordsTable({
               <button
                 key={l}
                 onClick={() => {
+                  if (!canEditBoard || view.board[blankAt.index] || pendingAt.has(blankAt.index)) {
+                    setBlankAt(null);
+                    return;
+                  }
                   setItems([...pending.filter((p) => p.tileId !== blankAt.tileId), { tileId: blankAt.tileId, index: blankAt.index, letter: l }]);
                   setBlankAt(null);
                   setSelected(null);
@@ -541,8 +555,9 @@ export default function WordsTable({
               Cancel
             </button>
             <button
-              disabled={!swapSel.length || view.bagCount < RACK_SIZE}
+              disabled={!myTurn || !!busy || !swapSel.length || view.bagCount < RACK_SIZE}
               onClick={() => {
+                if (!myTurn || busy) return;
                 recall();
                 onAction({ type: "exchange", tileIds: swapSel });
                 setSwapOpen(false);

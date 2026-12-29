@@ -21,7 +21,7 @@ export const TABLE_THEMES = {
 
 export type TableTheme = keyof typeof TABLE_THEMES;
 
-export const KICK_AFTER_SECONDS = 70;
+export const KICK_AFTER_SECONDS = 200;
 
 export interface Card {
   id: string;

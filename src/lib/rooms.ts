@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "./supabase/server";
 import { applyAction, forfeit, newGame, nextRound, toView } from "./whot/engine";
 import type { GameAction, GameState, GameView, TableTheme, Variant } from "./whot/types";
-import { TABLE_THEMES } from "./whot/types";
+import { KICK_AFTER_SECONDS, TABLE_THEMES } from "./whot/types";
 import { applyWordsAction, forfeitWords, newWordsGame, toWordsView } from "./words/engine";
 import { serverIsWord } from "./words/serverDict";
 import type { WordsAction, WordsState, WordsView } from "./words/types";
@@ -14,7 +14,7 @@ export type GameKind = "whot" | "words" | "poly";
 
 const TABLE = "whot_rooms";
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const STALE_AFTER_MS = 70 * 1000;
+const STALE_AFTER_MS = KICK_AFTER_SECONDS * 1000;
 
 interface RoomPlayer {
   id: string;
@@ -201,7 +201,7 @@ export async function joinRoom(code: string, name: unknown): Promise<Credentials
   const player: RoomPlayer = { id: randomUUID(), name: cleanName(name), token: randomUUID(), seen: Date.now() };
   const row = await mutate(code, (r) => {
     if (r.status !== "waiting") throw new HttpError(409, "This game has already started");
-    if (r.mode === "quick" && Date.now() - new Date(r.updated_at ?? 0).getTime() > 90 * 1000)
+    if (r.mode === "quick" && Date.now() - new Date(r.updated_at ?? 0).getTime() > STALE_AFTER_MS)
       throw new HttpError(409, "This room is stale");
     if (r.players.length >= r.max_players) throw new HttpError(409, "This room is full");
     let n = player.name;
@@ -215,8 +215,8 @@ export async function joinRoom(code: string, name: unknown): Promise<Credentials
 
 export async function quickplay(name: unknown, kind: unknown = "whot", polyMode: unknown = "quick"): Promise<Credentials> {
   const want = cleanKind(kind);
-  // Only join rooms whose owner sent a heartbeat recently – abandoned rooms go stale fast.
-  const since = new Date(Date.now() - 90 * 1000).toISOString();
+  // Only join quickplay rooms whose owner is within the shared heartbeat grace period.
+  const since = new Date(Date.now() - STALE_AFTER_MS).toISOString();
   const { data, error } = await supabaseAdmin()
     .from(TABLE)
     .select("code, state")
