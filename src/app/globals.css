@@ -167,6 +167,8 @@ body {
     height: 100dvh;
     min-height: 0;
     overscroll-behavior: none;
+    --whot-center-card-width: clamp(3rem, 7.5vw, 4.5rem);
+    --whot-center-card-height: clamp(4.25rem, 11vw, 6.25rem);
   }
 
   .whot-table .whot-top-opponent {
@@ -190,14 +192,39 @@ body {
     gap: 0.2rem;
   }
 
-  .whot-table .whot-play-center [data-card-market] > div {
-    width: clamp(3rem, 7.5vw, 4.5rem) !important;
-    height: clamp(4.25rem, 11vw, 6.25rem) !important;
+  .whot-table .whot-center-cards {
+    position: relative;
+    width: clamp(16rem, 50vw, 22rem);
+    height: clamp(4.25rem, 11vw, 6.25rem);
   }
 
-  .whot-table .whot-play-center [data-card-pile] > div > div {
-    width: clamp(2.75rem, 6.5vw, 4rem) !important;
-    height: clamp(4rem, 9.75vw, 6rem) !important;
+  .whot-table .whot-center-cards [data-card-market] {
+    position: absolute !important;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%) !important;
+  }
+
+  .whot-table .whot-center-cards [data-card-pile] {
+    position: absolute !important;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) !important;
+  }
+
+  .whot-table .whot-play-center [data-card-market] > span {
+    display: none;
+  }
+
+  .whot-table .whot-play-center [data-card-market] > div,
+  .whot-table .whot-play-center [data-card-pile] > div > div,
+  .whot-table .whot-play-flight > div > div:first-child {
+    width: var(--whot-center-card-width) !important;
+    height: var(--whot-center-card-height) !important;
+  }
+
+  .whot-table .whot-play-center [data-card-market] > span {
+    font-size: clamp(1rem, 3.8vw, 1.25rem);
   }
 
   .whot-table .whot-play-center > div:last-child {
@@ -216,32 +243,68 @@ body {
   }
 
   .whot-table .whot-hand-zone {
-    flex: 0 0 28dvh;
+    flex: 0 0 34dvh;
     min-height: 0;
-    padding-top: 1rem;
-    padding-bottom: 0.2rem;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .whot-table .whot-hand-zone [data-card-source-fallback] {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    --tw-translate-x: 0px !important;
+    --tw-translate-y: 0px !important;
+    transform: none !important;
+    flex: 0 0 auto;
   }
 
   .whot-table .whot-hand-scroll {
-    height: 100%;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: calc(100% - 4rem);
+    height: auto;
     align-items: flex-start;
-    padding-top: 0.35rem;
-    padding-bottom: 0.1rem;
+    justify-content: flex-start;
+    padding-inline: 0.5rem;
+    padding-top: 1.75rem;
+    padding-bottom: 0;
+    scrollbar-width: none;
+  }
+
+  .whot-table .whot-hand-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .whot-table .whot-hand-zone > p {
+    flex: 1 1 auto;
+    padding-top: 0;
+  }
+
+  .whot-table .whot-hand-zone [data-card-source] > button {
+    width: clamp(3rem, 18.5dvh, 5rem) !important;
+    height: clamp(4.5rem, 26dvh, 7rem) !important;
   }
 
   .whot-table .whot-hand-zone [data-card-source] > button > div > div {
-    width: clamp(2rem, 4.6vw, 3rem) !important;
-    height: clamp(3rem, 6.9vw, 4.5rem) !important;
+    width: clamp(3rem, 18.5dvh, 5rem) !important;
+    height: clamp(4.5rem, 26dvh, 7rem) !important;
   }
 
   .whot-table .whot-hand-zone [data-card-source] > button:not(:last-child) {
-    margin-right: -0.75rem !important;
+    margin-right: -0.5rem !important;
   }
 
   .whot-table .whot-extras {
-    flex: 0 1 auto;
-    max-height: 9dvh;
-    overflow-y: auto;
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
   }
 
   .whot-table .whot-extras:empty {

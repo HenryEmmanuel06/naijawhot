@@ -8,7 +8,7 @@ import { useSoundEnabled } from "@/lib/sound";
 import { KICK_AFTER_SECONDS } from "@/lib/whot/types";
 import { BusyButton } from "./Btn";
 import { CardBack, CardFace, ShapeIcon } from "./Card";
-import { THEME_CLASS } from "./Shell";
+import { Choice, THEME_CLASS } from "./Shell";
 import { useGameSounds } from "./useGameSounds";
 
 const AVATAR_COLORS = ["bg-sky-500", "bg-emerald-500", "bg-fuchsia-500", "bg-orange-500"];
@@ -122,7 +122,7 @@ function FlyingCard({ flight, onComplete }: { flight: CardFlight; onComplete: (f
   return (
     <div
       aria-hidden="true"
-      className="fixed z-[40] pointer-events-none"
+      className={`fixed z-[40] pointer-events-none ${flight.kind === "play" ? "whot-play-flight" : ""}`}
       onTransitionEnd={(event) => {
         if (event.target === event.currentTarget && event.propertyName === "transform") onComplete(flight);
       }}
@@ -161,6 +161,8 @@ interface Props {
   busy?: boolean;
   extras?: React.ReactNode;
   gameOverActions?: React.ReactNode;
+  computerSpeed?: "slow" | "normal" | "fast";
+  onComputerSpeedChange?: (speed: "slow" | "normal" | "fast") => void;
   /** playerId -> seconds since their last heartbeat */
   offline?: Record<string, number>;
   /** This device lost connection to the server */
@@ -177,6 +179,8 @@ export default function GameTable({
   busy,
   extras,
   gameOverActions,
+  computerSpeed,
+  onComputerSpeedChange,
   offline = {},
   selfOffline,
 }: Props) {
@@ -375,7 +379,7 @@ export default function GameTable({
         </div>
 
         <div className="whot-play-center flex flex-col items-center gap-3">
-          <div className="flex items-center gap-6 sm:gap-16">
+          <div className="whot-center-cards flex items-center gap-6 sm:gap-16">
             <button
               onClick={() => myTurn && !busy && onDraw()}
               disabled={!myTurn || busy}
@@ -384,7 +388,9 @@ export default function GameTable({
               aria-label="Draw from market"
             >
               <CardBack size="lg">
-                <span className="text-2xl sm:text-3xl font-bold text-gold text-outline">{view.marketCount}</span>
+                <span className="min-w-[2em] rounded-full border border-white/80 bg-gold px-1 py-0.5 text-lg font-bold text-maroon-dark shadow sm:text-xl">
+                  {view.marketCount}
+                </span>
               </CardBack>
               {myTurn && (
                 <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold text-gold text-outline">
@@ -522,6 +528,20 @@ export default function GameTable({
               {showCardHints ? "On" : "Off"}
             </button>
           </div>
+          {onComputerSpeedChange && (
+            <div className="mb-4 rounded-xl bg-stone-100 p-3 text-left">
+              <Choice
+                label="Computer speed"
+                value={computerSpeed ?? "normal"}
+                onChange={onComputerSpeedChange}
+                options={[
+                  { value: "slow", label: "Slow" },
+                  { value: "normal", label: "Normal" },
+                  { value: "fast", label: "Fast" },
+                ]}
+              />
+            </div>
+          )}
           {!watching && !view.winnerId && <p className="text-sm text-stone-600 mb-4">Leaving counts as losing this round.</p>}
           <div className="flex gap-3 justify-center mt-3">
             <button onClick={() => setConfirmLeave(false)} className="px-5 py-2 rounded-xl bg-stone-200 font-semibold">
@@ -632,7 +652,7 @@ function RoundScoreReveal({
       total += cardValue(current.cards[cardIndex]);
       cardIndex++;
       setProgress({ row, shown: cardIndex, total, done: false });
-      timer = setTimeout(step, 120);
+      timer = setTimeout(step, 400);
     };
 
     timer = setTimeout(step, 250);

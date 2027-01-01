@@ -101,12 +101,12 @@ export default function ComputerGame() {
       onPlay={(cardId, requestShape) => act({ type: "play", cardId, requestShape })}
       onDraw={() => act({ type: "draw" })}
       onNextRound={() => setGame((g) => (g?.roundOver && !g.winnerId ? nextRound(g) : g))}
-      onLeave={() => router.push("/")}
-      extras={
-        <div className="w-full max-w-md px-4 pb-2">
-          <Choice label="Computer speed" value={botSpeed} onChange={setBotSpeed} options={BOT_SPEED_OPTIONS} />
-        </div>
-      }
+      onLeave={() => {
+        setGame(null);
+        router.push("/");
+      }}
+      computerSpeed={botSpeed}
+      onComputerSpeedChange={setBotSpeed}
       gameOverActions={
         <>
           <button onClick={start} className={`${btn.primary} w-auto! px-6`}>
