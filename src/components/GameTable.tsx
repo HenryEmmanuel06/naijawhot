@@ -635,7 +635,6 @@ function RoundScoreReveal({
       timer = setTimeout(step, 120);
     };
 
-    setProgress({ row: 0, shown: 0, total: 0, done: false });
     timer = setTimeout(step, 250);
     return () => clearTimeout(timer);
   }, [result.round, result.loserId, onComplete]);
@@ -676,6 +675,12 @@ function RoundScoreReveal({
         </div>
       )}
       <ul className="text-sm">
+        {result.checkedId && (
+          <li className="flex justify-between gap-3 border-b border-stone-200 py-1 font-semibold text-emerald-700">
+            <span>{nameOf(result.checkedId)}</span>
+            <span>checked up</span>
+          </li>
+        )}
         {rows.map(([id, score], index) => {
           const counted = progress.done || index < progress.row;
           const counting = !progress.done && index === progress.row;
