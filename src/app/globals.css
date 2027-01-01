@@ -146,3 +146,116 @@ body {
     0 2px 0 #3b1f0e,
     0 0 6px rgba(0, 0, 0, 0.5);
 }
+
+.score-card-enter {
+  animation: score-card-enter 280ms cubic-bezier(0.18, 0.8, 0.24, 1) both;
+}
+
+@keyframes score-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.8) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .whot-table {
+    height: 100dvh;
+    min-height: 0;
+    overscroll-behavior: none;
+  }
+
+  .whot-table .whot-top-opponent {
+    flex: 0 0 15dvh;
+    min-height: 0;
+    padding-top: 1.5rem;
+  }
+
+  .whot-table .whot-top-opponent > div {
+    transform: scale(0.82);
+    transform-origin: top center;
+  }
+
+  .whot-table .whot-play-area {
+    min-height: 0;
+    padding-block: 0.1rem;
+  }
+
+  .whot-table .whot-play-center {
+    min-width: 0;
+    gap: 0.2rem;
+  }
+
+  .whot-table .whot-play-center [data-card-market] > div {
+    width: clamp(3rem, 7.5vw, 4.5rem) !important;
+    height: clamp(4.25rem, 11vw, 6.25rem) !important;
+  }
+
+  .whot-table .whot-play-center [data-card-pile] > div > div {
+    width: clamp(2.75rem, 6.5vw, 4rem) !important;
+    height: clamp(4rem, 9.75vw, 6rem) !important;
+  }
+
+  .whot-table .whot-play-center > div:last-child {
+    margin-top: 0.25rem;
+  }
+
+  .whot-table .whot-play-center > div:last-child p:first-child {
+    font-size: clamp(1rem, 3.2vh, 1.4rem);
+    line-height: 1.15;
+  }
+
+  .whot-table .whot-play-center > div:last-child p:nth-child(2) {
+    font-size: clamp(0.65rem, 2vh, 0.85rem);
+    line-height: 1.15;
+    min-height: 0;
+  }
+
+  .whot-table .whot-hand-zone {
+    flex: 0 0 28dvh;
+    min-height: 0;
+    padding-top: 1rem;
+    padding-bottom: 0.2rem;
+  }
+
+  .whot-table .whot-hand-scroll {
+    height: 100%;
+    align-items: flex-start;
+    padding-top: 0.35rem;
+    padding-bottom: 0.1rem;
+  }
+
+  .whot-table .whot-hand-zone [data-card-source] > button > div > div {
+    width: clamp(2rem, 4.6vw, 3rem) !important;
+    height: clamp(3rem, 6.9vw, 4.5rem) !important;
+  }
+
+  .whot-table .whot-hand-zone [data-card-source] > button:not(:last-child) {
+    margin-right: -0.75rem !important;
+  }
+
+  .whot-table .whot-extras {
+    flex: 0 1 auto;
+    max-height: 9dvh;
+    overflow-y: auto;
+  }
+
+  .whot-table .whot-extras:empty {
+    display: none;
+  }
+
+  .whot-table .game-modal-content {
+    max-height: 96dvh;
+    padding: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-card-enter {
+    animation-duration: 1ms;
+  }
+}

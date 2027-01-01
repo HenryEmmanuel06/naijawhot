@@ -46,6 +46,7 @@ export interface RoundResult {
   checkedId: string | null;
   loserId: string;
   scores: Record<string, number>;
+  hands?: Record<string, Card[]>;
 }
 
 export interface GameState {

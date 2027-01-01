@@ -165,7 +165,14 @@ function endRound(s: GameState, reason: RoundResult["reason"], checkedId: string
   const loser = [...candidates].sort(
     (a, b) => scores[b.id] - scores[a.id] || s.hands[b.id].length - s.hands[a.id].length,
   )[0];
-  s.roundOver = { round: s.round, reason, checkedId, loserId: loser.id, scores };
+  s.roundOver = {
+    round: s.round,
+    reason,
+    checkedId,
+    loserId: loser.id,
+    scores,
+    hands: Object.fromEntries(candidates.map((p) => [p.id, [...s.hands[p.id]]])),
+  };
   s.pending = null;
   eliminate(s, loser.id);
   const lead =

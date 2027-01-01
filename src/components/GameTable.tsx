@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { CARD_LABELS, playableIds } from "@/lib/whot/engine";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { CARD_LABELS, cardValue, playableIds } from "@/lib/whot/engine";
 import type { Card, GameView, OpponentView, PlayShape, SeatStatus } from "@/lib/whot/types";
 import { PLAY_SHAPES, VARIANT_LABELS } from "@/lib/whot/types";
 import { useSoundEnabled } from "@/lib/sound";
@@ -304,7 +304,7 @@ export default function GameTable({
   const kicking = offlineNow.filter(([, s]) => s >= 15);
 
   return (
-    <div ref={tableRef} className={`${THEME_CLASS[view.theme ?? "wood"]} relative min-h-dvh w-full overflow-hidden flex flex-col`}>
+    <div ref={tableRef} className={`${THEME_CLASS[view.theme ?? "wood"]} whot-table relative h-dvh min-h-0 w-full overflow-hidden flex flex-col`}>
       <div className="absolute top-3 left-3 z-20">
         <button
           onClick={() => setConfirmLeave(true)}
@@ -365,16 +365,16 @@ export default function GameTable({
         ))}
       </div>
 
-      <div className="flex justify-center pt-3 min-h-28">
+      <div className="whot-top-opponent flex justify-center pt-3 min-h-28">
         {top && <Opponent opp={top} active={view.turnPlayerId === top.id} idx={idxOf(top.id)} offline={offline[top.id] >= 15} />}
       </div>
 
-      <div className="flex-1 flex items-center justify-between px-2 sm:px-6">
+      <div className="whot-play-area flex-1 min-h-0 flex items-center justify-between px-2 sm:px-6">
         <div className="w-20 flex justify-center">
           {left && <Opponent opp={left} active={view.turnPlayerId === left.id} idx={idxOf(left.id)} vertical offline={offline[left.id] >= 15} />}
         </div>
 
-        <div className="flex flex-col items-center gap-3">
+        <div className="whot-play-center flex flex-col items-center gap-3">
           <div className="flex items-center gap-6 sm:gap-16">
             <button
               onClick={() => myTurn && !busy && onDraw()}
@@ -437,7 +437,7 @@ export default function GameTable({
         </div>
       </div>
 
-      <div className="relative pb-4 pt-8 min-h-44">
+      <div className="whot-hand-zone relative pb-4 pt-8 min-h-44">
         <div data-card-source-fallback={view.you} className="absolute left-1/2 -translate-x-1/2 -top-4 z-10">
           <Avatar name="Me" count={view.hand.length} active={myTurn} idx={idxOf(view.you)} status={view.youStatus} />
         </div>
@@ -446,7 +446,7 @@ export default function GameTable({
             {view.youStatus === "out" ? "You're out – watching the game" : "You checked up and you're safe – watching the round"}
           </p>
         ) : (
-          <div className="flex justify-center overflow-x-auto px-4 pt-6 pb-2">
+          <div className="whot-hand-scroll flex justify-center overflow-x-auto px-4 pt-6 pb-2">
             <div data-card-source={view.hand.length > 0 ? view.you : undefined} className="flex -space-x-6 sm:-space-x-4">
               {view.hand.map((c) => {
                 const ok = playable.has(c.id);
@@ -477,7 +477,7 @@ export default function GameTable({
         )}
       </div>
 
-      {extras}
+      <div className="whot-extras">{extras}</div>
 
       {whotCard && (
         <Modal>
@@ -542,6 +542,12 @@ export default function GameTable({
         <Modal>
           <h2 className="text-3xl font-bold mb-1">{view.winnerId === view.you ? "You won!" : `${nameOf(view.winnerId)} won`}</h2>
           <p className="text-stone-600 mb-4">{view.message}</p>
+          {view.roundOver && Object.keys(view.roundOver.scores).length > 0 &&
+            (view.roundOver.hands ? (
+              <RoundScoreReveal view={view} nameOf={nameOf} />
+            ) : (
+              <Scores view={view} nameOf={nameOf} />
+            ))}
           <Standings view={view} nameOf={nameOf} />
           <div className="flex flex-wrap gap-3 justify-center">{gameOverActions}</div>
         </Modal>
@@ -578,11 +584,120 @@ function Scores({ view, nameOf }: { view: GameView; nameOf: (id: string | null) 
   );
 }
 
+function RoundScoreReveal({
+  view,
+  nameOf,
+  onComplete,
+}: {
+  view: GameView;
+  nameOf: (id: string | null) => string;
+  onComplete?: () => void;
+}) {
+  const result = view.roundOver!;
+  const [progress, setProgress] = useState({ row: 0, shown: 0, total: 0, done: false });
+  const getRows = useEffectEvent(() =>
+    Object.entries(result.scores)
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, score]) => ({ id, score, cards: result.hands?.[id] ?? [] })),
+  );
+  const finish = useEffectEvent(() => onComplete?.());
+
+  useEffect(() => {
+    const rows = getRows();
+    let row = 0;
+    let cardIndex = 0;
+    let total = 0;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const step = () => {
+      const current = rows[row];
+      if (!current || row >= rows.length) {
+        setProgress({ row: rows.length, shown: 0, total: 0, done: true });
+        finish();
+        return;
+      }
+      if (cardIndex >= current.cards.length) {
+        row++;
+        cardIndex = 0;
+        total = 0;
+        if (row >= rows.length) {
+          setProgress({ row: rows.length, shown: 0, total: 0, done: true });
+          finish();
+          return;
+        }
+        setProgress({ row, shown: 0, total: 0, done: false });
+        timer = setTimeout(step, 300);
+        return;
+      }
+      total += cardValue(current.cards[cardIndex]);
+      cardIndex++;
+      setProgress({ row, shown: cardIndex, total, done: false });
+      timer = setTimeout(step, 120);
+    };
+
+    setProgress({ row: 0, shown: 0, total: 0, done: false });
+    timer = setTimeout(step, 250);
+    return () => clearTimeout(timer);
+  }, [result.round, result.loserId, onComplete]);
+
+  const rows = Object.entries(result.scores).sort((a, b) => b[1] - a[1]);
+  const active = rows[progress.row];
+  const activeCards = active ? (result.hands?.[active[0]] ?? []) : [];
+
+  return (
+    <div className="mb-4 rounded-xl bg-stone-100 p-3 text-left">
+      <p className="mb-2 text-center text-xs font-bold uppercase tracking-wider text-stone-500">
+        {progress.done ? "Card totals" : "Counting cards"}
+      </p>
+      {!progress.done && active && (
+        <div className="mb-3 rounded-xl bg-emerald-900 p-3 text-center text-white">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold">{nameOf(active[0])}</span>
+            <span className="rounded-full bg-gold px-3 py-1 font-black text-maroon-dark animate-money-flash">
+              {progress.total} pts
+            </span>
+          </div>
+          <div className="flex min-h-16 items-center justify-center overflow-hidden py-1" aria-live="polite">
+            <div className="flex -space-x-5">
+              {activeCards.slice(0, progress.shown).map((card, index) => (
+                <div
+                  key={card.id}
+                  className="score-card-enter"
+                  style={{ animationDelay: `${Math.min(index * 25, 150)}ms` }}
+                >
+                  <CardFace card={card} size="sm" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="text-xs text-emerald-100">
+            {progress.shown} of {activeCards.length} cards · total {progress.total} of {active[1]}
+          </p>
+        </div>
+      )}
+      <ul className="text-sm">
+        {rows.map(([id, score], index) => {
+          const counted = progress.done || index < progress.row;
+          const counting = !progress.done && index === progress.row;
+          return (
+            <li
+              key={id}
+              className={`flex justify-between gap-3 border-b border-stone-200 py-1 last:border-0 ${id === result.loserId ? "font-bold text-red-700" : ""} ${counting ? "text-emerald-800" : ""}`}
+            >
+              <span>{nameOf(id)}{id === result.loserId && " – OUT"}</span>
+              <span className="font-bold">{counted ? score : counting ? progress.total : "—"}{counted || counting ? " pts" : ""}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function Standings({ view, nameOf }: { view: GameView; nameOf: (id: string | null) => string }) {
   const order = [view.winnerId!, ...[...view.eliminated].reverse()];
   return (
     <>
-      {view.roundOver && Object.keys(view.roundOver.scores).length > 0 && <Scores view={view} nameOf={nameOf} />}
       {order.length > 2 && (
         <ol className="mb-4 text-left bg-amber-100 rounded-xl p-3 text-sm">
           {order.map((id, i) => (
@@ -610,20 +725,23 @@ function RoundOver({
 }) {
   const [left, setLeft] = useState(NEXT_ROUND_SECONDS);
   const [hidden, setHidden] = useState(false);
+  const [revealDone, setRevealDone] = useState(!view.roundOver?.hands);
   const r = view.roundOver!;
   const youLost = r.loserId === view.you;
   const out = view.youStatus === "out";
 
+  const onRevealComplete = useCallback(() => setRevealDone(true), []);
   const fireNext = useEffectEvent(() => onNext());
 
   useEffect(() => {
+    if (!revealDone) return;
     const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     const go = setTimeout(fireNext, NEXT_ROUND_SECONDS * 1000);
     return () => {
       clearInterval(t);
       clearTimeout(go);
     };
-  }, []);
+  }, [revealDone]);
 
   if (hidden) return null;
 
@@ -632,8 +750,13 @@ function RoundOver({
       <p className="text-sm font-semibold text-stone-500">Round {r.round}</p>
       <h2 className="text-2xl font-bold mb-1">{youLost ? "You're out!" : r.loserId ? `${nameOf(r.loserId)} is out` : "Round over"}</h2>
       <p className="text-stone-600 mb-4 text-sm">{view.message}</p>
-      {Object.keys(r.scores).length > 0 && <Scores view={view} nameOf={nameOf} />}
-      <p className="text-sm text-stone-600 mb-3">Next round starts in {left}s</p>
+      {Object.keys(r.scores).length > 0 &&
+        (r.hands ? (
+          <RoundScoreReveal view={view} nameOf={nameOf} onComplete={onRevealComplete} />
+        ) : (
+          <Scores view={view} nameOf={nameOf} />
+        ))}
+      <p className="text-sm text-stone-600 mb-3">{revealDone ? `Next round starts in ${left}s` : "Counting each player’s cards…"}</p>
       <div className="flex flex-wrap gap-3 justify-center">
         {out ? (
           <>
@@ -645,8 +768,8 @@ function RoundOver({
             </button>
           </>
         ) : (
-          <button onClick={onNext} className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold">
-            Start next round
+          <button onClick={onNext} disabled={!revealDone} className="px-5 py-2 rounded-xl bg-maroon text-white font-semibold disabled:opacity-50">
+            {revealDone ? "Start next round" : "Counting cards…"}
           </button>
         )}
       </div>
@@ -657,7 +780,7 @@ function RoundOver({
 export function Modal({ children }: { children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-      <div className="animate-pop bg-amber-50 text-stone-900 rounded-2xl shadow-2xl p-6 w-full max-w-sm text-center max-h-[90dvh] overflow-y-auto">
+      <div className="game-modal-content animate-pop bg-amber-50 text-stone-900 rounded-2xl shadow-2xl p-6 w-full max-w-sm text-center max-h-[90dvh] overflow-y-auto">
         {children}
       </div>
     </div>
