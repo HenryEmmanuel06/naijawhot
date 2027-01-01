@@ -167,8 +167,8 @@ body {
     height: 100dvh;
     min-height: 0;
     overscroll-behavior: none;
-    --whot-center-card-width: clamp(3rem, 7.5vw, 4.5rem);
-    --whot-center-card-height: clamp(4.25rem, 11vw, 6.25rem);
+    --whot-center-card-width: clamp(3rem, 18.5dvh, 5rem);
+    --whot-center-card-height: clamp(4.5rem, 26dvh, 7rem);
   }
 
   .whot-table .whot-top-opponent {
@@ -195,7 +195,7 @@ body {
   .whot-table .whot-center-cards {
     position: relative;
     width: clamp(16rem, 50vw, 22rem);
-    height: clamp(4.25rem, 11vw, 6.25rem);
+    height: var(--whot-center-card-height);
   }
 
   .whot-table .whot-center-cards [data-card-market] {
